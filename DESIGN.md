@@ -82,6 +82,8 @@ Evitar espalhar valores de cor hardcoded pelos componentes.
 
 Se algum valor customizado for realmente necessário, mantê-lo centralizado e fácil de substituir.
 
+O tema dark stock do DaisyUI é sobrescrito por tokens próprios do CineVee ("Cinematic Aurora"), todos centralizados em `:root` no `src/styles/global.css` (base azul-escura, violeta refinado em primary, raios `--radius-*`). Componentes continuam usando apenas as classes semânticas acima.
+
 ## Color Philosophy
 
 A base da aplicação deve ser escura e neutra.
@@ -161,14 +163,16 @@ Isso vale para:
 
 Destinos principais:
 
-- Home
-- Buscar
-- Descobrir
-- Lista
+- Início (`/`)
+- Buscar (`/buscar`)
+- Descobrir (`/descobrir`)
+- Perfil (`/perfil`)
 
 Estrutura conceitual:
 
-Home | Buscar | Descobrir | Lista
+Início | Buscar | Descobrir | Perfil
+
+A lista pessoal continua acessível pelo Perfil; a dock mantém exatamente quatro itens.
 
 O item atualmente ativo deve possuir maior destaque e pode mostrar ícone + texto.
 
@@ -344,6 +348,19 @@ Cards podem depender mais de espaçamento e contraste entre superfícies do que 
 
 Tipografia deve ser clara e moderna.
 
+Duas faces com papéis distintos, carregadas via CDN com `preconnect` e `display=swap`:
+
+- Plus Jakarta Sans — display: títulos, headlines e marca (`font-display`).
+- Inter — leitura: corpo, controles, metadados e notas.
+
+Pesos utilizados: 400, 500, 600 e 700 apenas.
+
+`font-extrabold` resolve para 700 — nenhum peso adicional é carregado.
+
+Números em metadados e notas usam `font-variant-numeric: tabular-nums`.
+
+Fallbacks com métricas casadas (via `size-adjust`/`ascent-override`) evitam CLS no swap das fontes.
+
 Headlines podem ter peso alto, mas não devem ocupar a tela inteira.
 
 Textos secundários devem possuir contraste reduzido utilizando tokens como:
@@ -357,6 +374,22 @@ Evitar excesso de tamanhos diferentes de texto.
 ## Motion
 
 Animações devem possuir função.
+
+Curvas e durações ficam centralizadas em tokens (`src/styles/global.css`):
+
+- `--ease-out-quint` — chegadas e elevação de card;
+- `--ease-out-expo` — expansão de rótulos e morphs de estado;
+- `--ease-tactile` — pressão e feedback de controle;
+- `--dur-press` (120ms), `--dur-fast` (150ms), `--dur-base` (220ms), `--dur-slow` (280ms).
+
+Toda transição utilitária usa `--default-transition-timing-function: var(--ease-tactile)`.
+
+Pressão tátil unificada (CSS puro, sem libs):
+
+- superfícies grandes (card, opção do questionário): `scale(0.98)`;
+- controles (botão, chip, item da dock): `scale(0.97)`.
+
+Hover só em `@media (hover: hover) and (pointer: fine)`.
 
 Preferir aproximadamente:
 
@@ -376,7 +409,8 @@ Evitar:
 - elementos flutuando constantemente;
 - glows pulsantes;
 - transições longas;
-- animações apenas decorativas.
+- animações apenas decorativas;
+- `transition: all`.
 
 Respeitar:
 

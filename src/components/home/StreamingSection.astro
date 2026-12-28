@@ -48,7 +48,7 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
           data-filter={f.key}
           data-label={f.label}
           aria-pressed={i === 0 ? "true" : "false"}
-          class="flex min-h-12 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition-all duration-200 active:scale-[0.98]"
+          class="flex min-h-12 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition-[transform,background-color,border-color,color] duration-200 active:scale-[0.97]"
           class:list={
             i === 0
               ? "border-primary bg-primary text-primary-content"

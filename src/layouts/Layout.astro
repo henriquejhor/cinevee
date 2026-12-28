@@ -43,7 +43,14 @@ const pageUrl = siteUrl && canonicalPath ? `${siteUrl}${canonicalPath}` : null;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#0b0b10" />
+    <meta name="theme-color" content="#090c12" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- impeccable-disable overused-font -- faces fixadas no brief do produto e em DESIGN.md -->
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     {canonical && <link rel="canonical" href={canonical} />}
     <meta property="og:site_name" content="CineVee" />
