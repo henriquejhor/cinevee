@@ -151,19 +151,22 @@ function typeLabel(mediaType: string): string {
                         >
                           {
                             posterUrl ? (
-                              <img
-                                src={posterUrl}
-                                alt={`Pôster de ${item.title}`}
-                                width="500"
-                                height="750"
-                                loading="lazy"
-                                class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
-                              />
+                              <div class="cinevee-poster">
+                                <img
+                                  src={posterUrl}
+                                  alt={`Pôster de ${item.title}`}
+                                  width="500"
+                                  height="750"
+                                  loading="lazy"
+                                  class="absolute inset-0 h-full w-full object-cover"
+                                />
+                                <span class="cinevee-poster-sheen" aria-hidden="true" />
+                              </div>
                             ) : (
                               <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                 <svg
                                   aria-hidden="true"
-                                  class="h-10 w-10 text-white/25"
+                                  class="h-10 w-10 text-base-content/25"
                                   viewBox="0 0 24 24"
                                   fill="currentColor"
                                 >
@@ -219,11 +222,12 @@ function typeLabel(mediaType: string): string {
 <script>
   // Desmarcar sem reload: DELETE /api/watched → remove o card do DOM.
   // NÃO recria a Minha Lista. Nenhum user_id sai do browser.
-  (function () {
+  document.addEventListener("astro:page-load", function () {
     var grid = document.getElementById("watched-grid") as HTMLElement;
     var empty = document.getElementById("watched-empty") as HTMLElement;
     var status = document.getElementById("watched-status") as HTMLElement;
-    if (!(grid instanceof HTMLElement)) return;
+    if (!(grid instanceof HTMLElement) || grid.hasAttribute("data-watched-bound")) return;
+    grid.setAttribute("data-watched-bound", "");
 
     function showError() {
       if (status instanceof HTMLElement) {
@@ -279,5 +283,5 @@ function typeLabel(mediaType: string): string {
           showError();
         });
     });
-  })();
+  });
 </script>

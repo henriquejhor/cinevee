@@ -166,15 +166,11 @@ const tabLabel: Record<PublicTab, string> = {
     ) : (
       profile && (
         <main class="pb-32">
-          {/* Capa Cinematic Aurora (mesma linguagem do perfil privado). */}
+          {/* Capa Cinematic Aurora (mesma linguagem do perfil privado, dark e claro quente). */}
           <div
             aria-hidden="true"
-            class="relative h-36 overflow-hidden sm:h-44 lg:h-52"
+            class="cinevee-profile-cover relative h-36 overflow-hidden sm:h-44 lg:h-52"
           >
-            <div class="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#141b3d] to-[#2a1030]" />
-            <div class="absolute -left-16 -top-24 h-64 w-64 rounded-full bg-violet-600/30 blur-3xl" />
-            <div class="absolute right-[-4rem] top-[-6rem] h-72 w-72 rounded-full bg-blue-600/25 blur-3xl" />
-            <div class="absolute bottom-[-7rem] left-1/3 h-56 w-96 rounded-full bg-fuchsia-600/15 blur-3xl" />
             <div class="absolute inset-0 bg-gradient-to-t from-base-100 via-transparent to-transparent" />
           </div>
 
@@ -347,13 +343,13 @@ const tabLabel: Record<PublicTab, string> = {
                                           width="500"
                                           height="750"
                                           loading="lazy"
-                                          class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
+                                          class="aspect-[2/3] w-full rounded-xl border border-[var(--cinevee-poster-ring)] object-cover"
                                         />
                                       ) : (
                                         <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                           <svg
                                             aria-hidden="true"
-                                            class="h-10 w-10 text-white/25"
+                                            class="h-10 w-10 text-base-content/25"
                                             viewBox="0 0 24 24"
                                             fill="currentColor"
                                           >
@@ -406,13 +402,13 @@ const tabLabel: Record<PublicTab, string> = {
                                             width="500"
                                             height="750"
                                             loading="lazy"
-                                            class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
+                                            class="aspect-[2/3] w-full rounded-xl border border-[var(--cinevee-poster-ring)] object-cover"
                                           />
                                         ) : (
                                           <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                             <svg
                                               aria-hidden="true"
-                                              class="h-8 w-8 text-white/25"
+                                              class="h-8 w-8 text-base-content/25"
                                               viewBox="0 0 24 24"
                                               fill="currentColor"
                                             >
@@ -506,13 +502,13 @@ const tabLabel: Record<PublicTab, string> = {
                                     width="500"
                                     height="750"
                                     loading="lazy"
-                                    class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
+                                    class="aspect-[2/3] w-full rounded-xl border border-[var(--cinevee-poster-ring)] object-cover"
                                   />
                                 ) : (
                                   <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                     <svg
                                       aria-hidden="true"
-                                      class="h-10 w-10 text-white/25"
+                                      class="h-10 w-10 text-base-content/25"
                                       viewBox="0 0 24 24"
                                       fill="currentColor"
                                     >
@@ -597,13 +593,13 @@ const tabLabel: Record<PublicTab, string> = {
                                     width="500"
                                     height="750"
                                     loading="lazy"
-                                    class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
+                                    class="aspect-[2/3] w-full rounded-xl border border-[var(--cinevee-poster-ring)] object-cover"
                                   />
                                 ) : (
                                   <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                     <svg
                                       aria-hidden="true"
-                                      class="h-10 w-10 text-white/25"
+                                      class="h-10 w-10 text-base-content/25"
                                       viewBox="0 0 24 24"
                                       fill="currentColor"
                                     >
@@ -715,7 +711,7 @@ const tabLabel: Record<PublicTab, string> = {
       <div data-role="poster" class="cinevee-poster" style="--ph: 250" aria-hidden="true">
         <svg
           aria-hidden="true"
-          class="absolute inset-0 m-auto h-10 w-10 text-white/25"
+          class="absolute inset-0 m-auto h-10 w-10 text-base-content/25"
           viewBox="0 0 24 24"
           fill="currentColor"
         >

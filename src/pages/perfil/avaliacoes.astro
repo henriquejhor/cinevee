@@ -157,19 +157,22 @@ function typeLabel(mediaType: string): string {
                         >
                           {
                             posterUrl ? (
-                              <img
-                                src={posterUrl}
-                                alt={`Pôster de ${item.title}`}
-                                width="500"
-                                height="750"
-                                loading="lazy"
-                                class="aspect-[2/3] w-full rounded-xl border border-white/10 object-cover"
-                              />
+                              <div class="cinevee-poster">
+                                <img
+                                  src={posterUrl}
+                                  alt={`Pôster de ${item.title}`}
+                                  width="500"
+                                  height="750"
+                                  loading="lazy"
+                                  class="absolute inset-0 h-full w-full object-cover"
+                                />
+                                <span class="cinevee-poster-sheen" aria-hidden="true" />
+                              </div>
                             ) : (
                               <div class="cinevee-poster flex items-center justify-center" aria-hidden="true">
                                 <svg
                                   aria-hidden="true"
-                                  class="h-10 w-10 text-white/25"
+                                  class="h-10 w-10 text-base-content/25"
                                   viewBox="0 0 24 24"
                                   fill="currentColor"
                                 >
@@ -287,15 +290,16 @@ function typeLabel(mediaType: string): string {
 </Layout>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   // Avaliações: remover sem reload (DELETE /api/ratings) + opiniões inline
-  // (editor compartilhado ReviewEditor via PATCH). Preview com "Ler mais /
-  // Ler menos" no próprio card, sem navegar. Nenhum user_id no browser;
-  // texto sempre via textContent (nunca HTML) + `cinevee-review-text`.
-  (function () {
+  // (editor compartilhado ReviewEditor via PATCH). Re-inicializa em astro:page-load.
+  document.addEventListener("astro:page-load", function () {
     var grid = document.getElementById("ratings-grid") as HTMLElement;
     var empty = document.getElementById("ratings-empty");
     var status = document.getElementById("ratings-status");
-    if (!(grid instanceof HTMLElement)) return;
+    if (!(grid instanceof HTMLElement) || grid.hasAttribute("data-ratings-bound")) return;
+    grid.setAttribute("data-ratings-bound", "");
 
     function showError() {
       if (status instanceof HTMLElement) {
@@ -488,16 +492,13 @@ function typeLabel(mediaType: string): string {
         });
     });
 
-    // Editor compartilhado avisa via eventos: sincroniza o card sem reload.
-    window.addEventListener("cinevee:review-saved", function (event) {
+    var onReviewSaved = function (event: Event) {
       var detail = event instanceof CustomEvent ? event.detail : null;
       if (!detail) return;
       var card = findCard(Number(detail.tmdbId), detail.mediaType);
       if (!card) return;
       var text = typeof detail.reviewText === "string" ? detail.reviewText : "";
       syncPreview(card, text);
-      // A copy do botão de remover (title) acompanha a existência da
-      // opinião; o aria-label com o título vem do servidor.
       setEditorOpen(card, false);
       var remove = card.querySelector("[data-rating-remove]");
       if (remove instanceof HTMLButtonElement) {
@@ -506,9 +507,9 @@ function typeLabel(mediaType: string): string {
           text.trim() !== "" ? "Remover esta avaliação e sua opinião?" : "Remover avaliação",
         );
       }
-    });
+    };
 
-    window.addEventListener("cinevee:review-removed", function (event) {
+    var onReviewRemoved = function (event: Event) {
       var detail = event instanceof CustomEvent ? event.detail : null;
       if (!detail) return;
       var card = findCard(Number(detail.tmdbId), detail.mediaType);
@@ -518,14 +519,23 @@ function typeLabel(mediaType: string): string {
       if (remove instanceof HTMLButtonElement) {
         remove.setAttribute("title", "Remover avaliação");
       }
-    });
+    };
 
-    window.addEventListener("cinevee:review-cancelled", function (event) {
+    var onReviewCancelled = function (event: Event) {
       var detail = event instanceof CustomEvent ? event.detail : null;
       if (!detail) return;
       var card = findCard(Number(detail.tmdbId), detail.mediaType);
       if (!card) return;
       setEditorOpen(card, false);
+    };
+
+    window.addEventListener("cinevee:review-saved", onReviewSaved);
+    window.addEventListener("cinevee:review-removed", onReviewRemoved);
+    window.addEventListener("cinevee:review-cancelled", onReviewCancelled);
+    onPageCleanup(function () {
+      window.removeEventListener("cinevee:review-saved", onReviewSaved);
+      window.removeEventListener("cinevee:review-removed", onReviewRemoved);
+      window.removeEventListener("cinevee:review-cancelled", onReviewCancelled);
     });
-  })();
+  });
 </script>

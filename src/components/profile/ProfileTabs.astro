@@ -4,7 +4,8 @@
  *
  * Desktop: linha horizontal normal.
  * Mobile: overflow-x-auto sem quebrar linha (mesmo markup).
- * Ativa: texto forte + primary + indicator discreto (sem pills).
+ * Indicador ativo usa `transition:name="profile-tab-indicator"` para deslizar
+ * suavemente entre rotas do perfil via ClientRouter (zero JS extra).
  */
 
 interface Props {
@@ -13,80 +14,49 @@ interface Props {
 
 const { active } = Astro.props;
 
+const tabs: { key: Props["active"]; href: string; label: string }[] = [
+  { key: "overview", href: "/perfil", label: "Visão geral" },
+  { key: "about", href: "/perfil/sobre", label: "Sobre" },
+  { key: "list", href: "/perfil/lista", label: "Minha Lista" },
+  { key: "watched", href: "/perfil/assistidos", label: "Assistidos" },
+  { key: "ratings", href: "/perfil/avaliacoes", label: "Avaliações" },
+];
+
 const linkBase =
-  "inline-flex min-h-12 items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-semibold transition-colors duration-200";
-const linkOn = "border-primary text-base-content";
-const linkOff =
-  "border-transparent text-base-content/60 hover:border-base-300 hover:text-base-content";
+  "relative inline-flex min-h-12 items-center gap-2 whitespace-nowrap px-1 py-3 text-sm font-semibold transition-[transform,color] duration-150 active:scale-[0.97]";
 ---
 
 <nav aria-label="Seções do perfil" class="mt-8 border-b border-base-300/60">
   <ul class="cinevee-no-scrollbar -mb-px flex gap-6 overflow-x-auto">
-    <li class="shrink-0">
-      {
-        active === "overview" ? (
-          <span aria-current="page" class:list={[linkBase, linkOn]}>
-            Visão geral
-          </span>
-        ) : (
-          <a href="/perfil" class:list={[linkBase, linkOff]}>
-            Visão geral
-          </a>
-        )
-      }
-    </li>
-    <li class="shrink-0">
-      {
-        active === "about" ? (
-          <span aria-current="page" class:list={[linkBase, linkOn]}>
-            Sobre
-          </span>
-        ) : (
-          <a href="/perfil/sobre" class:list={[linkBase, linkOff]}>
-            Sobre
-          </a>
-        )
-      }
-    </li>
-    <li class="shrink-0">
-      {
-        active === "list" ? (
-          <span aria-current="page" class:list={[linkBase, linkOn]}>
-            Minha Lista
-          </span>
-        ) : (
-          <a href="/perfil/lista" class:list={[linkBase, linkOff]}>
-            Minha Lista
-          </a>
-        )
-      }
-    </li>
-    <li class="shrink-0">
-      {
-        active === "watched" ? (
-          <span aria-current="page" class:list={[linkBase, linkOn]}>
-            Assistidos
-          </span>
-        ) : (
-          <a href="/perfil/assistidos" class:list={[linkBase, linkOff]}>
-            Assistidos
-          </a>
-        )
-      }
-    </li>
-    <li class="shrink-0">
-      {
-        active === "ratings" ? (
-          <span aria-current="page" class:list={[linkBase, linkOn]}>
-            Avaliações
-          </span>
-        ) : (
-          <a href="/perfil/avaliacoes" class:list={[linkBase, linkOff]}>
-            Avaliações
-          </a>
-        )
-      }
-    </li>
+    {
+      tabs.map((tab) => {
+        const isActive = active === tab.key;
+        return (
+          <li class="shrink-0">
+            {isActive ? (
+              <span aria-current="page" class:list={[linkBase, "text-base-content"]}>
+                {tab.label}
+                <span
+                  transition:name="profile-tab-indicator"
+                  aria-hidden="true"
+                  class="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary"
+                />
+              </span>
+            ) : (
+              <a
+                href={tab.href}
+                class:list={[
+                  linkBase,
+                  "text-base-content/60 hover:text-base-content",
+                ]}
+              >
+                {tab.label}
+              </a>
+            )}
+          </li>
+        );
+      })
+    }
   </ul>
 </nav>
 

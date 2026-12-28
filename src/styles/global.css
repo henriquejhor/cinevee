@@ -1025,6 +1025,142 @@ html[data-motion="reduced"]::view-transition-new(*) {
   font-size: 1rem;
 }
 
+/* ---------- Tema Claro Editorial: ajustes globais de contraste AA ---------- */
+html[data-theme="cinevee-light"] .text-amber-400 {
+  color: oklch(0.54 0.16 62);
+}
+html[data-theme="cinevee-light"] .fill-amber-400 {
+  fill: oklch(0.54 0.16 62);
+}
+
+/* Capa decorativa do perfil (ProfileShell e /u/[username]) — adapta escuro e claro quente */
+.cinevee-profile-cover {
+  background:
+    radial-gradient(ellipse 46% 80% at 14% 10%, oklch(0.62 0.17 295 / 0.34), transparent 70%),
+    radial-gradient(ellipse 42% 85% at 88% 12%, oklch(0.6 0.14 245 / 0.28), transparent 72%),
+    radial-gradient(ellipse 45% 65% at 48% 100%, oklch(0.65 0.14 330 / 0.16), transparent 74%),
+    linear-gradient(135deg, #1b1035 0%, #141b3d 52%, #2a1030 100%);
+}
+html[data-theme="cinevee-light"] .cinevee-profile-cover {
+  background:
+    radial-gradient(ellipse 48% 82% at 16% 18%, oklch(0.66 0.14 290 / 0.28), transparent 72%),
+    radial-gradient(ellipse 44% 85% at 86% 16%, oklch(0.7 0.11 232 / 0.24), transparent 74%),
+    radial-gradient(ellipse 52% 70% at 45% 96%, oklch(0.78 0.08 75 / 0.32), transparent 75%),
+    linear-gradient(135deg, #e7e0f2 0%, #e5e8f2 52%, #eee5dc 100%);
+}
+
+/* ---------- Descobrir: acabamento tátil, Aurora loading e revelação ---------- */
+.discovery-option-card {
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
+}
+html[data-theme="cinevee-light"] .discovery-option-card {
+  background-color: color-mix(in oklab, var(--color-base-200) 78%, var(--color-base-100));
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.55),
+    0 2px 10px -6px rgb(23 21 31 / 0.12);
+}
+
+@keyframes discovery-step-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.discovery-step-enter {
+  animation: discovery-step-enter 320ms var(--ease-out-expo) both;
+}
+
+@keyframes discovery-aurora-shimmer {
+  0% {
+    background-position: -140% 0;
+  }
+  100% {
+    background-position: 140% 0;
+  }
+}
+
+/* Estado de curadoria da IA ("working") e skeletons adaptativos com shimmer aurora */
+[data-discovery-stage][data-view="working"] [data-discovery-options] {
+  position: relative;
+}
+[data-discovery-stage][data-view="working"] [data-discovery-options]::before {
+  content: "";
+  display: block;
+  height: 3px;
+  margin-bottom: 0.75rem;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-primary) 40%,
+    var(--color-secondary) 60%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  animation: discovery-aurora-shimmer 1.6s linear infinite;
+}
+[data-discovery-options] .skeleton {
+  background: linear-gradient(
+    105deg,
+    color-mix(in oklab, var(--color-base-300) 80%, transparent) 20%,
+    color-mix(in oklab, var(--color-primary) 24%, var(--color-base-200)) 50%,
+    color-mix(in oklab, var(--color-base-300) 80%, transparent) 80%
+  );
+  background-size: 220% 100%;
+  animation: discovery-aurora-shimmer 1.75s ease-in-out infinite;
+}
+
+/* Momento celebrativo de revelação das recomendações (Emil Kowalski) */
+@keyframes discovery-rec-enter {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translate3d(0, 18px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, 0, 0) scale(1);
+  }
+}
+.discovery-rec-enter {
+  animation: discovery-rec-enter 440ms var(--ease-out-expo) both;
+}
+@keyframes discovery-rec-replace {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.discovery-rec-replace {
+  animation: discovery-rec-replace 300ms var(--ease-out-expo) both;
+}
+
+/* Ajustes claros para o resumo final e estado selecionado em /descobrir */
+html[data-theme="cinevee-light"] [data-discovery-options] > dl {
+  background: color-mix(in oklab, var(--color-base-200) 82%, transparent);
+  border-color: var(--color-base-300);
+}
+html[data-theme="cinevee-light"] [data-option][aria-pressed="true"] {
+  box-shadow: 0 10px 24px -16px color-mix(in oklab, var(--color-primary) 45%, transparent);
+}
+html[data-theme="cinevee-light"] [data-discovery-stage][data-view="results"] [data-rec-slot] article {
+  box-shadow: 0 12px 30px -20px rgb(23 21 31 / 0.16);
+}
+
+/* Estado selecionado: anel sutil violeta */
+[data-option][aria-pressed="true"] {
+  border-color: var(--color-primary, #b094e2);
+  background-color: color-mix(in oklab, var(--color-primary) 13%, var(--color-base-200));
+  box-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.7), inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 30%, transparent);
+}
+
 /* Redução de movimento: preferência manual (`data-motion="reduced"`)
    OU preferência do sistema sem override explícito para `full`. */
 html[data-motion="reduced"] {
@@ -1051,7 +1187,12 @@ html[data-motion="reduced"] .cinevee-details-backdrop,
 html[data-motion="reduced"] .cinevee-details-rise,
 html[data-motion="reduced"] .cinevee-hero-lead,
 html[data-motion="reduced"] .cinevee-hero-support,
-html[data-motion="reduced"] .cinevee-rise {
+html[data-motion="reduced"] .cinevee-rise,
+html[data-motion="reduced"] .discovery-step-enter,
+html[data-motion="reduced"] .discovery-rec-enter,
+html[data-motion="reduced"] .discovery-rec-replace,
+html[data-motion="reduced"] [data-discovery-options] .skeleton,
+html[data-motion="reduced"] [data-discovery-stage][data-view="working"] [data-discovery-options]::before {
   animation: none !important;
 }
 

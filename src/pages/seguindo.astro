@@ -181,13 +181,20 @@ try {
   // Feed /seguindo: Carregar mais com dedupe por eventKey (mesmo
   // aprendizado do Explore — o feed deriva de dados vivos e páginas podem
   // sofrer overlap). Só texto (sem HTML cru). Nenhum identificador interno.
-  (function () {
+  document.addEventListener("astro:page-load", function () {
     var moreButton = document.querySelector("[data-feed-more]") as HTMLButtonElement;
     var list = document.getElementById("feed-list") as HTMLElement;
     var moreStatus = document.querySelector("[data-feed-more-status]");
     var endNote = document.querySelector("[data-feed-end]");
     var template = document.getElementById("feed-card-template");
-    if (!(moreButton instanceof HTMLButtonElement) || !(list instanceof HTMLElement)) return;
+    if (
+      !(moreButton instanceof HTMLButtonElement) ||
+      !(list instanceof HTMLElement) ||
+      moreButton.hasAttribute("data-feed-more-bound")
+    ) {
+      return;
+    }
+    moreButton.setAttribute("data-feed-more-bound", "");
 
     var nextPage = Number(moreButton.getAttribute("data-next-page") ?? "2");
     var loading = false;
@@ -258,5 +265,5 @@ try {
           if (moreStatus) moreStatus.textContent = "Não foi possível carregar mais agora. Tente de novo.";
         });
     });
-  })();
+  });
 </script>

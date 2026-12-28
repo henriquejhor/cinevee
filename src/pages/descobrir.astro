@@ -64,6 +64,92 @@ export const prerender = true;
 
 <script>
   import { startDiscoveryFlow } from "../lib/discovery/flow";
+  import { isMotionReduced } from "../lib/motion/preferences";
 
   startDiscoveryFlow();
+
+  // Camada exclusivamente visual (zero alteração em flow.ts):
+  // - Injeta `.cinevee-poster-sheen` nos pôsteres de recomendação para tilt/brilho no desktop.
+  // - Dispara onda celebrativa (~50ms por card) na entrada de resultados e reveal suave
+  //   apenas no card substituído durante um replacement individual.
+  const stage = document.querySelector<HTMLElement>("[data-discovery-stage]");
+  const optionsEl = document.querySelector<HTMLElement>("[data-discovery-options]");
+
+  if (stage && optionsEl) {
+    let lastView = stage.dataset.view ?? "step";
+    let lastQuestion = "";
+
+    function decoratePosters(scope: ParentNode): void {
+      scope.querySelectorAll<HTMLElement>(".cinevee-poster").forEach((poster) => {
+        if (poster.querySelector(".cinevee-poster-sheen")) return;
+        const sheen = document.createElement("span");
+        sheen.className = "cinevee-poster-sheen";
+        sheen.setAttribute("aria-hidden", "true");
+        poster.appendChild(sheen);
+        const cardParent = poster.closest<HTMLElement>("article, [data-rec-slot] > a");
+        if (cardParent && !cardParent.classList.contains("cinevee-card")) {
+          cardParent.classList.add("cinevee-card");
+        }
+      });
+    }
+
+    function animateQuestionEnter(): void {
+      if (isMotionReduced()) return;
+      stage!.classList.remove("discovery-step-enter");
+      void stage!.offsetWidth;
+      stage!.classList.add("discovery-step-enter");
+    }
+
+    function animateResultsWave(): void {
+      const slots = [...optionsEl!.querySelectorAll<HTMLElement>("[data-rec-slot]")];
+      slots.forEach((slot, idx) => {
+        decoratePosters(slot);
+        if (isMotionReduced()) return;
+        slot.classList.remove("discovery-rec-enter");
+        slot.style.animationDelay = `${idx * 55}ms`;
+        void slot.offsetWidth;
+        slot.classList.add("discovery-rec-enter");
+      });
+    }
+
+    const viewObserver = new MutationObserver(() => {
+      const currentView = stage.dataset.view ?? "step";
+      const qEl = document.querySelector<HTMLElement>("[data-discovery-question]");
+      const currentQ = qEl?.textContent?.trim() ?? "";
+
+      if (currentView !== lastView) {
+        lastView = currentView;
+        if (currentView === "results") {
+          animateResultsWave();
+        } else if (currentView === "step" || currentView === "done") {
+          animateQuestionEnter();
+        }
+      } else if (currentView === "step" && currentQ && currentQ !== lastQuestion) {
+        animateQuestionEnter();
+      }
+      lastQuestion = currentQ;
+    });
+    viewObserver.observe(stage, { attributes: true, attributeFilter: ["data-view"] });
+
+    const optionsObserver = new MutationObserver((mutations) => {
+      if ((stage.dataset.view ?? "") !== "results") return;
+      for (const m of mutations) {
+        m.addedNodes.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          decoratePosters(node);
+          const slot = node.matches("[data-rec-slot]")
+            ? node
+            : node.closest<HTMLElement>("[data-rec-slot]");
+          if (slot && !isMotionReduced() && !slot.classList.contains("discovery-rec-enter")) {
+            slot.classList.remove("discovery-rec-replace");
+            void slot.offsetWidth;
+            slot.classList.add("discovery-rec-replace");
+          }
+        });
+      }
+    });
+    optionsObserver.observe(optionsEl, { childList: true, subtree: true });
+
+    decoratePosters(optionsEl);
+  }
 </script>

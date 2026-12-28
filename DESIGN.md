@@ -468,7 +468,10 @@ Utilizar principalmente:
 ### Progresso progressivo e acessibilidade
 
 - Todo conteúdo é renderizado 100% visível no estado padrão SSR (sem `opacity: 0` preso se o JS falhar).
-- Em `prefers-reduced-motion: reduce`: estado final imediatamente visível, sem deslocamentos de scroll, parallax ou tilt; transições de estado/opacidade discretas que ajudam a compreensão são preservadas.
+- Em `prefers-reduced-motion: reduce` ou `html[data-motion="reduced"]` (toggle no `AppHeader`): estado final imediatamente visível, sem deslocamentos de scroll, parallax, shimmer ou tilt; transições de estado/opacidade discretas que ajudam a compreensão são preservadas.
+- **`/descobrir`:** barra de progresso fluida (`--ease-out-expo`), cards `[data-option]` com destaque violeta no selecionado, estado de curadoria da IA com shimmer Cinematic Aurora e revelação escalonada (~55ms) nas recomendações (com animação isolada apenas no card substituído durante um `replacement`).
+- **Tema Claro Editorial (`html[data-theme="cinevee-light"]`):** variação quente em marfim (`#f4f0e8`, nunca branco puro), grafite profundo (`#17151f`) e violeta denso (`#5e3fd4`) mantendo contraste WCAG AA — incluindo capa `.cinevee-profile-cover`, estrelas de avaliação e anéis de pôster adaptados em todas as telas de descoberta e perfil.
+- **Abas do Perfil (`ProfileTabs`):** indicador ativo com `transition:name="profile-tab-indicator"` deslizando via `ClientRouter` entre Visão geral, Sobre, Minha Lista, Assistidos e Avaliações.
 
 ## Accessibility
 
