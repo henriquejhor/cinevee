@@ -90,7 +90,7 @@ const seriesLine =
           height="720"
           loading="eager"
           fetchpriority="high"
-          class="aspect-video max-h-80 w-full object-cover sm:max-h-96"
+          class="cinevee-details-backdrop aspect-video max-h-80 w-full object-cover sm:max-h-96"
         />
         <div
           aria-hidden="true"
@@ -134,14 +134,23 @@ const seriesLine =
     <div class="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10 lg:grid-cols-[230px_minmax(0,1fr)]">
       {
         details.posterUrl ? (
-          <img
-            src={details.posterUrl}
-            alt={`Pôster de ${details.title}`}
-            width="500"
-            height="750"
-            loading="eager"
-            class="aspect-[2/3] w-32 shrink-0 rounded-xl border border-white/10 object-cover shadow-xl sm:w-40 md:w-full"
-          />
+          <div class="cinevee-card cinevee-details-rise w-32 shrink-0 rounded-xl shadow-xl sm:w-40 md:w-full">
+            <div
+              class="cinevee-poster"
+              style="--ph: 250"
+              transition:name={`poster-${details.type}-${details.id}`}
+            >
+              <img
+                src={details.posterUrl}
+                alt={`Pôster de ${details.title}`}
+                width="500"
+                height="750"
+                loading="eager"
+                class="absolute inset-0 h-full w-full object-cover"
+              />
+              <span class="cinevee-poster-sheen" aria-hidden="true" />
+            </div>
+          </div>
         ) : (
           <div
             aria-hidden="true"
@@ -161,14 +170,15 @@ const seriesLine =
       }
 
       <div class="min-w-0 max-w-[760px] md:pb-2">
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        <p class="cinevee-details-rise text-xs font-semibold uppercase tracking-[0.18em] text-primary">
           {typeLabel}
         </p>
         <h1
           class:list={[
-            "mt-3 max-w-[18ch] text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:max-w-[26ch] sm:text-5xl",
+            "cinevee-details-rise mt-3 max-w-[18ch] text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:max-w-[26ch] sm:text-5xl",
             titleDisplay,
           ]}
+          style="animation-delay: 45ms"
         >
           {details.title}
         </h1>
@@ -211,9 +221,9 @@ const seriesLine =
 
         {
           details.genres.length > 0 && (
-            <ul aria-label="Gêneros" class="mt-6 flex flex-wrap gap-2">
+            <ul aria-label="Gêneros" class="cinevee-details-rise mt-6 flex flex-wrap gap-2" style="animation-delay: 110ms">
               {details.genres.map((genre) => (
-                <li class="rounded-full border border-base-300 bg-base-200 px-3 py-1.5 text-xs font-medium text-base-content/80 md:text-sm">
+                <li class="cinevee-provider-chip rounded-full border border-base-300 bg-base-200 px-3 py-1.5 text-xs font-medium text-base-content/80 md:text-sm">
                   {genre}
                 </li>
               ))}
@@ -223,7 +233,7 @@ const seriesLine =
 
         {
           (trailer || watchlist || watched) && (
-            <div class="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <div class="cinevee-details-rise mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap" style="animation-delay: 155ms">
               {trailer && (
                 <button
                   type="button"
@@ -516,12 +526,15 @@ const seriesLine =
 </div>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   // Toggles sem reload: Minha Lista (POST/DELETE /api/watchlist) e
   // Já assisti (POST/DELETE /api/watched). Estado inicial vem do servidor
-  // (aria-pressed). Nenhum user_id no browser. Marcar como assistido tira
-  // o título da Minha Lista no backend — este script sincroniza o botão
-  // da lista sem reload. Botões desabilitados durante o request.
-  (function () {
+  // (aria-pressed). Nenhum user_id no browser. Re-inicializa em astro:page-load.
+  document.addEventListener("astro:page-load", function () {
+    var rootCheck = document.querySelector("[data-watchlist-toggle], [data-watched-toggle], [data-rating-root]");
+    if (!(rootCheck instanceof HTMLElement) || rootCheck.hasAttribute("data-details-bound")) return;
+    rootCheck.setAttribute("data-details-bound", "");
     function validTarget(tmdbId: number, mediaType: string | null) {
       return (
         Number.isInteger(tmdbId) &&
@@ -748,6 +761,10 @@ const seriesLine =
 
     window.addEventListener("cinevee:review-saved", paintRatingRemoveCopy);
     window.addEventListener("cinevee:review-removed", paintRatingRemoveCopy);
+    onPageCleanup(function () {
+      window.removeEventListener("cinevee:review-saved", paintRatingRemoveCopy);
+      window.removeEventListener("cinevee:review-removed", paintRatingRemoveCopy);
+    });
 
     if (ratingRoot instanceof HTMLElement && ratingGroup instanceof HTMLElement) {
       var checked = ratingGroup.querySelector('input[type="radio"]:checked');
@@ -885,5 +902,5 @@ const seriesLine =
           });
       });
     }
-  })();
+  });
 </script>

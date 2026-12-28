@@ -163,7 +163,7 @@ Isso vale para:
 
 Destinos principais:
 
-- Início (`/`)
+- Início (`/catalogo` — o catálogo aberto; a Landing `/` é a página de apresentação)
 - Buscar (`/buscar`)
 - Descobrir (`/descobrir`)
 - Perfil (`/perfil`)
@@ -215,31 +215,72 @@ Transições devem durar aproximadamente:
 
 Evitar alterações bruscas de largura que causem layout shift visual desagradável.
 
+O AppHeader reforça a mesma IA:
+
+- logo `CINEVEE` → `/catalogo`;
+- atalho discreto "Apresentação" → `/` (coluna esquerda no mobile,
+  entre a marca e a conta no desktop, alvo de toque ≥ 48px);
+- sino de notificações e conta à direita.
+
 ## Home
 
-A Home deve priorizar:
+A Home aberta do produto é o catálogo, em `/catalogo`.
+
+A Landing Page de apresentação fica em `/`.
+
+### Catálogo (`/catalogo`)
+
+Deve priorizar:
 
 1. identidade do CineVee;
 2. CTA "Descobrir para mim";
 3. descoberta de conteúdos;
 4. navegação.
 
-Estrutura inicial:
+Estrutura:
 
-- Header simples;
-- Hero;
+- Header (com atalho "Apresentação");
+- Hero enxuto (sem kicker);
 - Em alta;
 - Novidades nos streamings;
 - Muito bem avaliados;
 - Filmes populares;
 - Séries populares;
+- Seção social oculta (preenchida no browser);
 - Floating Dock.
 
 O Header deve ser simples.
 
-Não adicionar menu hambúrguer, notificações ou várias ações sem necessidade.
+Não adicionar menu hambúrguer ou várias ações sem necessidade.
+
+### Landing (`/`)
+
+Mensagem principal:
+
+"Não procure o que assistir. Descubra."
+
+Deve conter, nesta ordem:
+
+- dobra: título, subtítulo anti-scroll-infinito, CTA duplo
+  ("Descobrir para mim" primário; "Explorar o catálogo" secundário
+  destacado, sem exigir conta) e composição de pôsteres reais do TMDB;
+- "Como o CineVee escolhe por você" (fluxo real em 4 passos);
+- "Em alta agora" (fileira real, com atalho para o catálogo);
+- "Organize e compartilhe";
+- fechamento com os mesmos CTAs;
+- rodapé com atribuição TMDB.
+
+Regras:
+
+- SSR com Cache-Control curto (mesmo cache de 30min do catálogo);
+- pôsteres reais, sem mocks;
+- entrada dos pôsteres respeita `prefers-reduced-motion`;
+- nenhuma rota pública exige login (`/`, `/catalogo`, `/buscar`,
+  `/descobrir`, `/titulo/*`).
 
 ## Hero
+
+Hero do catálogo (`/catalogo`):
 
 Mensagem principal:
 
@@ -252,6 +293,17 @@ Mensagem secundária sugerida:
 CTA:
 
 "Descobrir para mim"
+
+Hero da Landing (`/`):
+
+Mensagem principal:
+
+"Não procure o que assistir. Descubra."
+
+Composição: título de alto impacto, subtítulo, CTA duplo e
+pôsteres reais do TMDB em leque, com entrada escalonada.
+
+Para ambos:
 
 O Hero deve ter bastante espaço negativo.
 
@@ -373,48 +425,50 @@ Evitar excesso de tamanhos diferentes de texto.
 
 ## Motion
 
-Animações devem possuir função.
+Animações devem possuir função clara e seguir o modo de uso da superfície.
 
 Curvas e durações ficam centralizadas em tokens (`src/styles/global.css`):
 
 - `--ease-out-quint` — chegadas e elevação de card;
-- `--ease-out-expo` — expansão de rótulos e morphs de estado;
+- `--ease-out-expo` — expansão de rótulos, revelações e morphs de estado;
 - `--ease-tactile` — pressão e feedback de controle;
 - `--dur-press` (120ms), `--dur-fast` (150ms), `--dur-base` (220ms), `--dur-slow` (280ms).
 
 Toda transição utilitária usa `--default-transition-timing-function: var(--ease-tactile)`.
+
+### Dois regimes de motion
+
+1. **Landing Page (`/` — apresentação narrativa):**
+   - Permite coreografia narrativa ligada ao progresso da rolagem (sem sequestrar ou travar o scroll nativo), profundidade espacial em perspectiva e demonstrações interativas com pôsteres reais do TMDB como protagonistas.
+   - Entrada escalonada do Hero roda uma única vez no carregamento (interruptível, nunca bloqueia cliques).
+   - Loops de `requestAnimationFrame` (ex.: parallax do cursor e progresso de scroll) pausam automaticamente fora da viewport (`IntersectionObserver`) e quando a aba está oculta (`document.visibilityState`).
+   - Sempre 60fps em GPU (`transform`, `opacity` e `clip-path` leve), sem bounce caricato e sem neon excessivo.
+2. **App / Catálogo (`/catalogo`, `/descobrir`, etc. — operação):**
+   - Motion operacional rápido, interruptível e tátil (**150–280ms**), nunca atrasando leitura nem uso recorrente.
+   - Stagger de listas operacionais limitado aos primeiros itens visíveis (20–30ms por item, teto <200ms).
+   - Zero scroll-hijacking e zero revelações que escondam conteúdo crítico acima da dobra.
+
+### Regras universais
 
 Pressão tátil unificada (CSS puro, sem libs):
 
 - superfícies grandes (card, opção do questionário): `scale(0.98)`;
 - controles (botão, chip, item da dock): `scale(0.97)`.
 
-Hover só em `@media (hover: hover) and (pointer: fine)`.
-
-Preferir aproximadamente:
-
-200ms a 300ms.
+Hover e parallax de cursor só em `@media (hover: hover) and (pointer: fine)`.
 
 Utilizar principalmente:
 
-- opacity;
-- transform;
-- pequenas mudanças de escala;
-- pequenas mudanças de largura.
+- `transform` e `opacity` (com `clip-path` leve quando comunicar revelação);
+- nunca animar `width`, `height`, `top`, `left`, `margin` ou `box-shadow` por frame;
+- nunca `transition: all` — sempre listar propriedades exatas;
+- nunca dirigir `transform` de filhos via variável CSS herdada do pai em animações contínuas (escrever `transform` diretamente no elemento);
+- evitar bounce exagerado, elementos flutuando constantemente e glows pulsantes.
 
-Evitar:
+### Progresso progressivo e acessibilidade
 
-- bounce;
-- parallax exagerado;
-- elementos flutuando constantemente;
-- glows pulsantes;
-- transições longas;
-- animações apenas decorativas;
-- `transition: all`.
-
-Respeitar:
-
-prefers-reduced-motion.
+- Todo conteúdo é renderizado 100% visível no estado padrão SSR (sem `opacity: 0` preso se o JS falhar).
+- Em `prefers-reduced-motion: reduce`: estado final imediatamente visível, sem deslocamentos de scroll, parallax ou tilt; transições de estado/opacidade discretas que ajudam a compreensão são preservadas.
 
 ## Accessibility
 

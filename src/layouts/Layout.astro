@@ -1,4 +1,5 @@
 ---
+import { ClientRouter } from "astro:transitions";
 import FloatingDock from "../components/navigation/FloatingDock.astro";
 
 interface Props {
@@ -44,6 +45,32 @@ const pageUrl = siteUrl && canonicalPath ? `${siteUrl}${canonicalPath}` : null;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#090c12" />
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var t = localStorage.getItem("cinevee.theme");
+          var theme = t === "cinevee-light" ? "cinevee-light" : "dark";
+          root.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "cinevee-light" ? "#f4f0e8" : "#090c12");
+        } catch (e) {
+          root.dataset.theme = "dark";
+        }
+        try {
+          var m = localStorage.getItem("cinevee.motion");
+          if (m === "full" || m === "reduced") {
+            root.dataset.motion = m;
+          } else {
+            root.dataset.motion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "reduced"
+              : "full";
+          }
+        } catch (e) {
+          root.dataset.motion = "full";
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -64,9 +91,57 @@ const pageUrl = siteUrl && canonicalPath ? `${siteUrl}${canonicalPath}` : null;
     <meta name="twitter:description" content={description} />
     {image && <meta name="twitter:image" content={image} />}
     <title>{title}</title>
+    <ClientRouter fallback="swap" />
   </head>
   <body class="bg-base-100 text-base-content min-h-screen antialiased">
     <slot />
     {!hideDock && <FloatingDock />}
+    <script>
+      import { initPosterMorph } from "../lib/motion/posterMorph";
+      import { initCardTilt } from "../lib/motion/cardTilt";
+      import { initScrollReveals } from "../lib/motion/scrollReveal";
+
+      initPosterMorph();
+      initCardTilt();
+
+      // Blindagem total do /descobrir (Etapa 20 TTL e flow.ts intactos):
+      // força reload completo ao entrar ou sair de /descobrir.
+      document.addEventListener("astro:before-preparation", (event) => {
+        const toPath = (event as { to?: URL }).to?.pathname ?? "";
+        const fromPath = window.location.pathname;
+        const hitsDiscovery =
+          toPath === "/descobrir" ||
+          toPath.startsWith("/descobrir/") ||
+          fromPath === "/descobrir" ||
+          fromPath.startsWith("/descobrir/");
+        if (hitsDiscovery) {
+          event.preventDefault();
+          const href = (event as { to?: URL }).to?.href;
+          if (href) window.location.assign(href);
+        }
+      });
+
+      // Preserva Tema Claro/Escuro e controle de Animações durante swaps.
+      document.addEventListener("astro:before-swap", (event) => {
+        const ev = event as { newDocument?: Document };
+        const nextDoc = ev.newDocument;
+        if (!nextDoc) return;
+        const root = document.documentElement;
+        const theme = root.dataset.theme === "cinevee-light" ? "cinevee-light" : "dark";
+        nextDoc.documentElement.dataset.theme = theme;
+        if (root.dataset.motion) {
+          nextDoc.documentElement.dataset.motion = root.dataset.motion;
+        }
+        const meta = nextDoc.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute("content", theme === "cinevee-light" ? "#f4f0e8" : "#090c12");
+        }
+      });
+
+      // Re-dispara revelações únicas a cada troca de página via ClientRouter.
+      document.addEventListener("astro:page-load", () => {
+        initScrollReveals();
+      });
+    </script>
   </body>
 </html>

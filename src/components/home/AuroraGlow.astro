@@ -1,0 +1,51 @@
+---
+---
+
+{/*
+  Mancha Cinematic Aurora exclusiva do CineVee (SVG inline decorativa).
+  Silhueta orgânica horizontal (lente/blob assimétrico, sem cantos),
+  gradiente violeta → azul → ciano em baixa opacidade e blur SVG.
+  A penumbra do blur + a base suave do path dissolvem as bordas, sem
+  leitura de retângulo. Não captura ponteiro; ignorado por AT.
+  Usada no hero do catálogo e na dobra da Landing.
+*/}
+<svg
+  aria-hidden="true"
+  focusable="false"
+  viewBox="0 0 1600 520"
+  preserveAspectRatio="none"
+  class="cinevee-hero-aurora-svg pointer-events-none absolute left-1/2 top-[-12%] -z-10 h-[125%] w-[108vw] max-w-none -translate-x-1/2 transition-opacity duration-300"
+>
+  <defs>
+    <linearGradient id="cinevee-hero-aurora" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.55" />
+      <stop offset="0.45" stop-color="#6366f1" stop-opacity="0.38" />
+      <stop offset="0.75" stop-color="#38bdf8" stop-opacity="0.3" />
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0.35" />
+    </linearGradient>
+    <filter id="cinevee-hero-blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="45" />
+    </filter>
+  </defs>
+  <g opacity="0.55" filter="url(#cinevee-hero-blur)">
+    <path
+      fill="url(#cinevee-hero-aurora)"
+      d="M 300 105
+         C 600 80, 1000 80, 1300 105
+         C 1420 115, 1465 170, 1468 260
+         C 1465 350, 1420 405, 1300 415
+         C 1000 440, 600 440, 300 415
+         C 180 405, 135 350, 132 260
+         C 135 170, 180 115, 300 105 Z"
+    />
+    <path
+      fill="#38bdf8"
+      fill-opacity="0.16"
+      d="M 480 250
+         C 560 180, 700 155, 860 150
+         C 1030 145, 1170 175, 1230 255
+         C 1170 335, 1030 365, 860 360
+         C 700 355, 560 325, 480 250 Z"
+    />
+  </g>
+</svg>

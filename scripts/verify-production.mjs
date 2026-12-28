@@ -19,8 +19,8 @@
  * - APIs: métodos, auth, limites, erros genéricos (estático);
  * - sanitizeNext unitário (incl. bypass `/\evil` da Etapa 24);
  * - SEO: Layout (noindex/OG/canonical), páginas privadas noindex;
- * - produção: start script, adapter standalone, Home SSR + Cache-Control,
- *   Astro.session sem uso, /api/health live, dist sem secrets.
+ * - produção: start script, adapter standalone, Landing+Catálogo SSR
+ *   + Cache-Control, Astro.session sem uso, /api/health live, dist sem secrets.
  *
  * Nenhum segredo é impresso: só PASS/FAIL/SKIP por asserção.
  */
@@ -220,7 +220,7 @@ const noindexMissing = privatePages.filter((p) => {
   return !hit || !/noindex/.test(hit.text);
 });
 checkd("páginas privadas/auth/busca com noindex", noindexMissing.length === 0, noindexMissing.join(","));
-const pubNoindex = ["u/[username].astro", "titulo/[type]/[id].astro", "index.astro"]
+const pubNoindex = ["u/[username].astro", "titulo/[type]/[id].astro", "index.astro", "catalogo.astro"]
   .filter((p) => {
     const hit = srcFiles.find(({ url }) => url.pathname.endsWith(`src/pages/${p}`));
     return hit && /noindex/.test(hit.text);
@@ -234,11 +234,14 @@ const astroConfig = readFile("../astro.config.mjs");
 check("adapter @astrojs/node standalone",
   /@astrojs\/node/.test(astroConfig) && /mode:\s*['"]standalone['"]/.test(astroConfig));
 const indexPage = readFile("../src/pages/index.astro");
+const catalogoPage = readFile("../src/pages/catalogo.astro");
 const buscarPage = readFile("../src/pages/buscar.astro");
 const descobrirPage = readFile("../src/pages/descobrir.astro");
-check("Home SSR (dinâmica) / buscar+descobrir prerendered",
+check("Landing (/) + Catálogo SSR (dinâmica) / buscar+descobrir prerendered",
   !/prerender\s*=\s*true/.test(indexPage)
   && /Cache-Control/.test(indexPage) && /stale-while-revalidate/.test(indexPage)
+  && !/prerender\s*=\s*true/.test(catalogoPage)
+  && /Cache-Control/.test(catalogoPage) && /stale-while-revalidate/.test(catalogoPage)
   && /prerender\s*=\s*true/.test(buscarPage)
   && /prerender\s*=\s*true/.test(descobrirPage));
 const sessionUse = srcFiles.filter(({ text }) => /Astro\.session|context\.session/.test(text));
@@ -257,7 +260,8 @@ try {
 }
 if (!http) {
   skip("live: /api/health {ok:true} sem segredos");
-  skip("live: Home 200 + OG sem canonical fictício");
+  skip("live: Landing (/) 200 + OG sem canonical fictício");
+  skip("live: /catalogo 200 + OG sem canonical fictício");
   skip("live: /perfil deslogado redireciona p/ login");
   skip("live: 404 customizada");
   skip("live: Cache-Control private em GET do dono (401 sem sessão)");
@@ -271,9 +275,13 @@ if (!http) {
     h?.ok === true && !/key|token|secret|uuid|supabase/i.test(JSON.stringify(h)),
     JSON.stringify(h)?.slice(0, 120));
   const home = await getPage("/");
-  checkd("live: Home 200 + OG, sem canonical fictício",
+  checkd("live: Landing (/) 200 + OG, sem canonical fictício",
     home.res.status === 200 && /og:title/.test(home.html) && !/cinevee\.com/i.test(home.html),
     `status=${home.res.status}`);
+  const catalogoLive = await getPage("/catalogo");
+  checkd("live: /catalogo 200 + OG, sem canonical fictício",
+    catalogoLive.res.status === 200 && /og:title/.test(catalogoLive.html) && !/cinevee\.com/i.test(catalogoLive.html),
+    `status=${catalogoLive.res.status}`);
   const perfil = await getPage("/perfil");
   checkd("live: /perfil deslogado → login (303)",
     perfil.res.status === 303 && /\/entrar\?next=/.test(perfil.res.headers.get("location") ?? ""),

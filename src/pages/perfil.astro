@@ -24,10 +24,19 @@ import { perf } from "../lib/perf";
 
 export const prerender = false;
 
-const { supabase, user, profile } = await perf(
-  "perfil.profile",
-  () => getUserProfile(Astro.request, Astro.cookies),
-);
+let profileResult: Awaited<ReturnType<typeof getUserProfile>>;
+try {
+  profileResult = await perf(
+    "perfil.profile",
+    () => getUserProfile(Astro.request, Astro.cookies),
+  );
+} catch (err) {
+  const message = err instanceof Error ? err.message : "erro desconhecido";
+  console.warn(`[perfil] Supabase indisponível (${message}) — redirecionando para login.`);
+  return Astro.redirect("/entrar?next=%2Fperfil", 303);
+}
+
+const { supabase, user, profile } = profileResult;
 
 if (!user) {
   return Astro.redirect("/entrar?next=%2Fperfil", 303);

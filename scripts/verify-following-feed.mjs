@@ -153,8 +153,8 @@ check("FeedActivityCard (3 tipos, texto escapado, aria segura, time)",
   &&   /<time datetime/.test(feedCard) && /aspect-\[2\/3\]/.test(feedCard)
   && !/innerHTML|:set:html/.test(feedCard)
   && /accessibleName/.test(feedCard));
-const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home SSR + seção social client-side (oculta, 401 some)",
+const homePage = codeOnly(readFile("../src/pages/catalogo.astro"));
+check("Catálogo SSR + seção social client-side (oculta, 401 some)",
   !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /data-feed-home/.test(homePage) && /hidden/.test(homePage)
@@ -598,8 +598,8 @@ checkd("/seguindo logado: 200 + cards + (Carregar mais ou fim)",
   `status=${p.res.status}`);
 check("HTML feed sem UUID/email",
   !new RegExp(B.id).test(p.html) && !/@example\.com/.test(p.html));
-p = await getPage("/", null);
-checkd("Home: 200 + seção social oculta (SSR)",
+p = await getPage("/catalogo", null);
+checkd("Catálogo: 200 + seção social oculta (SSR)",
   p.res.status === 200 && /data-feed-home/.test(p.html) && /De quem você segue/.test(p.html),
   `status=${p.res.status}`);
 

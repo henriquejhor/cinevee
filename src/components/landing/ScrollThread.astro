@@ -1,0 +1,298 @@
+---
+/**
+ * ScrollThread — caminho luminoso orgânico (SVG curvo) da Landing (/).
+ *
+ * - Desenha uma curva Bézier suave com gradiente da aurora conectando
+ *   Hero → Como escolhe → Em alta agora → Sua lista → Fechamento.
+ * - Atualiza `stroke-dashoffset` em 60fps via `rAF` passivo (`pathLength="1000"`).
+ * - Nós luminosos nos marcos de cada seção acendem conforme o caminho passa.
+ * - Camada de fundo (`z-0`, `pointer-events-none`): nunca interfere na leitura.
+ * - Limpeza completa em `astro:before-swap` e suporte a `data-motion="reduced"`.
+ */
+const milestones = [
+  { id: "landing-title", label: "Início" },
+  { id: "como-funciona", label: "Como escolhe" },
+  { id: "em-alta-agora", label: "Em alta" },
+  { id: "organize-title", label: "Sua lista" },
+  { id: "closing-title", label: "Decisão" },
+];
+---
+
+<div
+  data-scroll-thread
+  aria-hidden="true"
+  class="scroll-thread pointer-events-none absolute inset-0 z-0 overflow-hidden"
+>
+  <svg
+    data-thread-svg
+    class="h-full w-full"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <defs>
+      <linearGradient id="cinevee-thread-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.95" />
+        <stop offset="48%" stop-color="#6366f1" stop-opacity="0.82" />
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.9" />
+      </linearGradient>
+    </defs>
+
+    <!-- Guia de fundo sutil (trilha completa visível em baixa opacidade) -->
+    <path
+      data-thread-guide
+      d=""
+      stroke="var(--cinevee-thread-track)"
+      stroke-width="2"
+      stroke-linecap="round"
+    />
+
+    <!-- Caminho luminoso desenhado via stroke-dashoffset -->
+    <path
+      data-thread-path
+      d=""
+      pathLength="1000"
+      stroke="url(#cinevee-thread-grad)"
+      stroke-width="2.6"
+      stroke-linecap="round"
+      stroke-dasharray="1000"
+      stroke-dashoffset="1000"
+      class="thread-glow-path"
+    />
+
+    <!-- Nós luminosos dos marcos da jornada -->
+    {
+      milestones.map((m, idx) => (
+        <g data-thread-node={m.id} data-active={idx === 0 ? "true" : "false"} class="thread-node">
+          <circle class="thread-node-halo" r="14" cx="0" cy="0" fill="var(--color-primary)" />
+          <circle class="thread-node-ring" r="6.5" cx="0" cy="0" fill="var(--color-base-100)" stroke="var(--color-primary)" stroke-width="2" />
+          <circle class="thread-node-core" r="3" cx="0" cy="0" fill="var(--color-primary)" />
+        </g>
+      ))
+    }
+  </svg>
+</div>
+
+<script>
+  import { isMotionReduced, onMotionChange } from "../../lib/motion/preferences";
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountScrollThread(): void {
+    const root = document.querySelector<HTMLElement>("[data-scroll-thread]");
+    if (!root || root.hasAttribute("data-thread-bound")) return;
+    root.setAttribute("data-thread-bound", "");
+
+    const svg = root.querySelector<SVGSVGElement>("[data-thread-svg]");
+    const guide = root.querySelector<SVGPathElement>("[data-thread-guide]");
+    const path = root.querySelector<SVGPathElement>("[data-thread-path]");
+    const nodes = [...root.querySelectorAll<SVGGElement>("[data-thread-node]")];
+    if (!svg || !guide || !path || nodes.length === 0) return;
+
+    let targetP = 0;
+    let currentP = 0;
+    let rafId = 0;
+    let nodeYs: number[] = [];
+    let totalH = 1;
+
+    function buildCurve(): void {
+      if (!root || !svg || !guide || !path) return;
+      const w = root.clientWidth || window.innerWidth;
+      const h = root.clientHeight || document.documentElement.scrollHeight;
+      if (w <= 0 || h <= 0) return;
+      totalH = h;
+      const mobile = w < 768;
+
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+
+      const rootTop = root.getBoundingClientRect().top + window.scrollY;
+      // Posições X em onda orgânica S-curve: no mobile mais contida, no desktop ampla.
+      const xFactors = mobile
+        ? [0.14, 0.86, 0.14, 0.84, 0.5]
+        : [0.12, 0.88, 0.11, 0.86, 0.5];
+
+      const points = nodes.map((node, i) => {
+        const id = node.dataset.threadNode;
+        const el = id ? document.getElementById(id) : null;
+        let y: number;
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          y = rect.top + window.scrollY - rootTop + Math.min(rect.height * 0.5, 48);
+        } else {
+          y = (h * (i + 0.35)) / nodes.length;
+        }
+        // Primeiro nó um pouco abaixo do topo do Hero; último acima do fechamento.
+        if (i === 0) y = Math.max(96, y - 34);
+        y = Math.max(40, Math.min(h - 48, y));
+        const x = Math.round(w * (xFactors[i % xFactors.length] ?? 0.5));
+        return { x, y: Math.round(y), node };
+      });
+
+      nodeYs = points.map((pt) => pt.y);
+
+      let d = `M ${points[0].x} ${points[0].y}`;
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const midY = Math.round((prev.y + curr.y) / 2);
+        d += ` C ${prev.x} ${midY}, ${curr.x} ${midY}, ${curr.x} ${curr.y}`;
+      }
+
+      guide.setAttribute("d", d);
+      path.setAttribute("d", d);
+
+      for (const pt of points) {
+        pt.node.setAttribute("transform", `translate(${pt.x}, ${pt.y})`);
+      }
+    }
+
+    function computeTarget(): void {
+      if (!root) return;
+      const rect = root.getBoundingClientRect();
+      const vh = window.innerHeight || 760;
+      const passed = vh * 0.62 - rect.top;
+      const span = Math.max(1, totalH - vh * 0.18);
+      targetP = Math.max(0, Math.min(1, passed / span));
+    }
+
+    function apply(p: number): void {
+      if (!path) return;
+      const offset = 1000 * (1 - p);
+      path.style.strokeDashoffset = offset.toFixed(1);
+
+      const reachedY = p * totalH;
+      nodes.forEach((node, i) => {
+        const active = i === 0 || reachedY >= (nodeYs[i] ?? 0) - 90;
+        node.dataset.active = active ? "true" : "false";
+      });
+    }
+
+    function tick(): void {
+      rafId = 0;
+      if (isMotionReduced() || document.visibilityState === "hidden") return;
+      currentP += (targetP - currentP) * 0.14;
+      apply(currentP);
+      if (Math.abs(targetP - currentP) > 0.0015) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function schedule(): void {
+      computeTarget();
+      if (isMotionReduced()) {
+        currentP = 1;
+        apply(1);
+        return;
+      }
+      if (!rafId && document.visibilityState === "visible") {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    const onResize = () => {
+      buildCurve();
+      schedule();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (document.visibilityState === "visible") {
+        schedule();
+      }
+    };
+
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    const offMotion = onMotionChange((reduced) => {
+      if (reduced && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      schedule();
+    });
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && root.parentElement) {
+      ro = new ResizeObserver(() => {
+        buildCurve();
+        schedule();
+      });
+      ro.observe(root.parentElement);
+    }
+
+    onPageCleanup(() => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+      ro?.disconnect();
+      offMotion();
+    });
+
+    buildCurve();
+    if (isMotionReduced()) {
+      currentP = 1;
+      apply(1);
+    } else {
+      computeTarget();
+      currentP = targetP;
+      apply(currentP);
+    }
+    if (document.fonts && "ready" in document.fonts) {
+      document.fonts.ready.then(() => {
+        buildCurve();
+        schedule();
+      }).catch(() => {});
+    }
+  }
+
+  document.addEventListener("astro:page-load", mountScrollThread);
+</script>
+
+<style>
+  .scroll-thread {
+    opacity: 0.44;
+  }
+  :global(html[data-theme="cinevee-light"]) .scroll-thread {
+    opacity: 0.36;
+  }
+  .thread-glow-path {
+    filter: drop-shadow(0 0 6px var(--cinevee-thread-glow));
+  }
+  .thread-node-halo {
+    opacity: 0;
+    transform-origin: center;
+    transform: scale(0.5);
+    transition:
+      opacity 320ms var(--ease-out-quint),
+      transform 380ms var(--ease-out-expo);
+  }
+  .thread-node-ring,
+  .thread-node-core {
+    transform-origin: center;
+    transition:
+      opacity 260ms var(--ease-out-quint),
+      transform 320ms var(--ease-out-expo);
+  }
+  .thread-node[data-active="false"] .thread-node-core {
+    opacity: 0.28;
+    transform: scale(0.6);
+  }
+  .thread-node[data-active="true"] .thread-node-halo {
+    opacity: 0.22;
+    transform: scale(1.15);
+  }
+  .thread-node[data-active="true"] .thread-node-core {
+    opacity: 1;
+    transform: scale(1);
+  }
+  :global(html[data-motion="reduced"]) .scroll-thread {
+    opacity: 0.24;
+  }
+  :global(html[data-motion="reduced"]) .thread-node-halo {
+    display: none;
+  }
+</style>

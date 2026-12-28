@@ -84,13 +84,21 @@ async function getCurrentUserInner(
   cookies: AstroCookies,
 ): Promise<CurrentUserResult> {
   const supabase = createSupabaseServerClient(request, cookies);
-  const { data, error } = await supabase.auth.getUser();
+  try {
+    const { data, error } = await supabase.auth.getUser();
 
-  if (error || !data.user) {
+    if (error || !data.user) {
+      return { supabase, user: null };
+    }
+
+    return { supabase, user: data.user };
+  } catch (err) {
+    // Degrada com segurança se o Supabase estiver pausado ou inacessível,
+    // sem vazar segredos e sem derrubar rotas SSR com HTTP 500.
+    const message = err instanceof Error ? err.message : "erro desconhecido";
+    console.warn(`[Supabase][auth] Falha ao validar sessão (${message}).`);
     return { supabase, user: null };
   }
-
-  return { supabase, user: data.user };
 }
 
 /**

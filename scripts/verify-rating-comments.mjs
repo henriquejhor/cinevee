@@ -255,8 +255,8 @@ const publicPage = codeOnly(readFile("../src/pages/u/[username].astro"));
 check("perfil avaliacoes: controle SSR + slot client + script",
   /RatingCommentsControl/.test(publicPage) && /comments-slot/.test(publicPage)
   && /rating-comments\.js/.test(publicPage));
-const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home SSR + script de comments (sem sessão server-side)",
+const homePage = codeOnly(readFile("../src/pages/catalogo.astro"));
+check("Catálogo SSR + script de comments (sem sessão server-side)",
   !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /rating-comments\.js/.test(homePage));

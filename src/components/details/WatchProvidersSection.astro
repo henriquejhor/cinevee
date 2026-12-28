@@ -28,7 +28,7 @@ const categories = availability
   : [];
 ---
 
-<section aria-labelledby="onde-assistir" class="mt-10">
+<section aria-labelledby="onde-assistir" data-reveal-item data-reveal-variant="depth" class="mt-10">
   <h2 id="onde-assistir" class="text-xl font-bold tracking-tight">
     Onde assistir
   </h2>
@@ -53,7 +53,7 @@ const categories = availability
               {category.providers.map((provider) => (
                 <li
                   title={provider.name}
-                  class="flex min-h-12 items-center gap-2.5 rounded-2xl border border-base-300 bg-base-200 py-1.5 pl-1.5 pr-4"
+                  class="cinevee-provider-chip flex min-h-12 items-center gap-2.5 rounded-2xl border border-base-300 bg-base-200 py-1.5 pl-1.5 pr-4"
                 >
                   {provider.logoUrl ? (
                     <img
@@ -86,7 +86,7 @@ const categories = availability
             href={availability.link}
             target="_blank"
             rel="noopener noreferrer"
-            class="mt-5 inline-flex min-h-12 items-center gap-2 rounded-full border border-base-300 px-5 text-sm font-medium text-base-content/80 hover:bg-base-200"
+            class="cinevee-cta-btn mt-5 inline-flex min-h-12 items-center gap-2 rounded-full border border-base-300 px-5 text-sm font-medium text-base-content/80 transition-[transform,background-color,border-color] duration-150 hover:bg-base-200 active:scale-[0.97]"
           >
             Ver opções de reprodução
             <svg
@@ -99,6 +99,7 @@ const categories = availability
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
+              class="cinevee-cta-arrow"
             >
               <path d="M7 17 17 7" />
               <path d="M8 7h9v9" />

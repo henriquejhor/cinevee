@@ -18,14 +18,14 @@ export const prerender = true;
   <main class="mx-auto w-full max-w-3xl px-4 pb-32 pt-6 sm:px-6 sm:pt-8">
     <h1 class="text-2xl font-bold tracking-tight">Buscar</h1>
 
-    <div role="tablist" aria-label="Tipo de busca" class="mt-4 grid grid-cols-2 gap-1 rounded-2xl border border-base-300 bg-base-200/60 p-1">
+    <div role="tablist" aria-label="Tipo de busca" data-search-tablist class="cinevee-tab-track mt-4 rounded-2xl border border-base-300 bg-base-200/60 p-1">
       <button
         id="tab-titulos"
         type="button"
         role="tab"
         aria-selected="true"
         aria-controls="panel-titulos"
-        class="min-h-12 rounded-xl text-sm font-semibold transition-colors"
+        class="min-h-12 cursor-pointer rounded-xl text-sm font-semibold transition-[transform,color] duration-150 active:scale-[0.98]"
       >
         Títulos
       </button>
@@ -36,10 +36,14 @@ export const prerender = true;
         aria-selected="false"
         aria-controls="panel-pessoas"
         tabindex="-1"
-        class="min-h-12 rounded-xl text-sm font-semibold transition-colors"
+        class="min-h-12 cursor-pointer rounded-xl text-sm font-semibold transition-[transform,color] duration-150 active:scale-[0.98]"
       >
         Pessoas
       </button>
+      <div class="cinevee-tab-mirror p-1" data-pill-mirror aria-hidden="true">
+        <span class="cinevee-tab-mirror-item">Títulos</span>
+        <span class="cinevee-tab-mirror-item">Pessoas</span>
+      </div>
     </div>
 
     <section id="panel-titulos" role="tabpanel" aria-labelledby="tab-titulos">
@@ -69,7 +73,7 @@ export const prerender = true;
         spellcheck="false"
         enterkeyhint="search"
         aria-describedby="search-status"
-        class="input input-bordered min-h-12 w-full rounded-2xl bg-base-200 pl-12 pr-4 text-base"
+        class="cinevee-search-input input input-bordered min-h-12 w-full rounded-2xl bg-base-200 pl-12 pr-4 text-base"
       />
     </form>
 
@@ -112,7 +116,7 @@ export const prerender = true;
         spellcheck="false"
         enterkeyhint="search"
         aria-describedby="people-status"
-        class="input input-bordered min-h-12 w-full rounded-2xl bg-base-200 pl-12 pr-4 text-base"
+        class="cinevee-search-input input input-bordered min-h-12 w-full rounded-2xl bg-base-200 pl-12 pr-4 text-base"
       />
     </form>
 
@@ -219,6 +223,10 @@ export const prerender = true;
 </Layout>
 
 <script>
+  import { initSlidingPill } from "../lib/motion/slidingPill";
+  import { isMotionReduced } from "../lib/motion/preferences";
+  import { onPageCleanup } from "../lib/motion/lifecycle";
+
   // Busca client-side (vanilla JS, sem frameworks) em duas abas:
   // TÍTULOS — debounce 350ms + AbortController + URL (?q=).
   //   O navegador conhece apenas /api/search — nunca o TMDB/token.
@@ -247,8 +255,14 @@ export const prerender = true;
     bio?: string;
   }
 
-  var tabTitulos = document.getElementById("tab-titulos") as HTMLButtonElement;
-  var tabPessoas = document.getElementById("tab-pessoas") as HTMLButtonElement;
+  function mountBuscar(): void {
+    var tabTitulos = document.getElementById("tab-titulos") as HTMLButtonElement;
+    var tabPessoas = document.getElementById("tab-pessoas") as HTMLButtonElement;
+    var tabTrack = document.querySelector("[data-search-tablist]") as HTMLElement | null;
+    if (!(tabTitulos instanceof HTMLButtonElement) || !(tabPessoas instanceof HTMLButtonElement)) return;
+    if (tabTrack && tabTrack.hasAttribute("data-search-bound")) return;
+    tabTrack?.setAttribute("data-search-bound", "");
+    var tabPill = tabTrack ? initSlidingPill(tabTrack, "0.75rem") : null;
   var panelTitulos = document.getElementById("panel-titulos") as HTMLElement;
   var panelPessoas = document.getElementById("panel-pessoas") as HTMLElement;
 
@@ -328,6 +342,7 @@ export const prerender = true;
     if (!(panelTitulos instanceof HTMLElement) || !(panelPessoas instanceof HTMLElement)) return;
     paintTab(tabTitulos, !people);
     paintTab(tabPessoas, people);
+    tabPill?.update(people ? tabPessoas : tabTitulos);
     if (people) {
       panelTitulos.setAttribute("hidden", "");
       panelPessoas.removeAttribute("hidden");
@@ -405,7 +420,13 @@ export const prerender = true;
 
     for (var i = 0; i < valid.length; i++) {
       if (!(list instanceof HTMLElement)) return;
-      list.appendChild(buildCard(valid[i]));
+      var cardNode = buildCard(valid[i]) as DocumentFragment;
+      var li = cardNode.firstElementChild as HTMLElement | null;
+      if (li && !isMotionReduced() && i < 7) {
+        li.classList.add("cinevee-card-stagger");
+        li.style.animationDelay = String(i * 24) + "ms";
+      }
+      list.appendChild(cardNode);
     }
   }
 
@@ -607,7 +628,13 @@ export const prerender = true;
 
     for (var i = 0; i < valid.length; i++) {
       if (!(peopleList instanceof HTMLElement)) return;
-      peopleList.appendChild(buildPersonCard(valid[i]));
+      var personNode = buildPersonCard(valid[i]) as DocumentFragment;
+      var personLi = personNode.firstElementChild as HTMLElement | null;
+      if (personLi && !isMotionReduced() && i < 7) {
+        personLi.classList.add("cinevee-card-stagger");
+        personLi.style.animationDelay = String(i * 24) + "ms";
+      }
+      peopleList.appendChild(personNode);
     }
   }
 
@@ -819,12 +846,21 @@ export const prerender = true;
   }
 
   // Restaura ao navegar (voltar/avançar) ou ao abrir URL compartilhada.
-  window.addEventListener("popstate", function () {
+  var onPopState = function () {
     restoreFromUrl(true);
+  };
+  window.addEventListener("popstate", onPopState);
+  onPageCleanup(function () {
+    window.removeEventListener("popstate", onPopState);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (peopleTimer) clearTimeout(peopleTimer);
+    if (aborter) aborter.abort();
+    if (peopleAborter) peopleAborter.abort();
   });
 
   // Entrada direta executa a busca imediatamente (sem debounce).
-  (function initFromUrl() {
-    restoreFromUrl(true);
-  })();
+  restoreFromUrl(true);
+  }
+
+  document.addEventListener("astro:page-load", mountBuscar);
 </script>

@@ -2,13 +2,16 @@
 const pathname = Astro.url.pathname;
 
 function isCurrent(href: string): boolean {
-  if (href === "/") return pathname === "/";
+  // Início = catálogo aberto (+ páginas de exploração de seção).
+  if (href === "/catalogo") {
+    return pathname === "/catalogo" || pathname.startsWith("/explorar/");
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 const items: { href: string; label: string; icon: string }[] = [
   {
-    href: "/",
+    href: "/catalogo",
     label: "Início",
     icon: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
   },
@@ -31,6 +34,8 @@ const items: { href: string; label: string; icon: string }[] = [
 ---
 
 <nav
+  data-floating-dock
+  transition:persist="cinevee-dock"
   aria-label="Navegação principal"
   class="fixed left-1/2 bottom-[var(--cinevee-dock-offset)] z-50 w-[calc(100%-2rem)] max-w-[20rem] -translate-x-1/2"
 >
@@ -44,6 +49,8 @@ const items: { href: string; label: string; icon: string }[] = [
           <li>
             <a
               href={item.href}
+              data-dock-link={item.href}
+              data-astro-reload={item.href === "/descobrir" ? "" : undefined}
               aria-label={item.label}
               aria-current={current ? "page" : undefined}
               class:list={[
@@ -74,3 +81,30 @@ const items: { href: string; label: string; icon: string }[] = [
     }
   </ul>
 </nav>
+
+<script>
+  // Atualiza estado ativo da FloatingDock persistida após cada troca ClientRouter.
+  function syncDockActive(): void {
+    const pathname = window.location.pathname;
+    const links = document.querySelectorAll<HTMLAnchorElement>("[data-dock-link]");
+    for (const link of links) {
+      const href = link.dataset.dockLink ?? "";
+      const active =
+        href === "/catalogo"
+          ? pathname === "/catalogo" || pathname.startsWith("/explorar/")
+          : pathname === href || pathname.startsWith(`${href}/`);
+      if (active) {
+        link.setAttribute("aria-current", "page");
+        link.classList.add("bg-primary", "text-primary-content");
+        link.classList.remove("text-base-content/70", "hover:text-base-content");
+      } else {
+        link.removeAttribute("aria-current");
+        link.classList.remove("bg-primary", "text-primary-content");
+        link.classList.add("text-base-content/70", "hover:text-base-content");
+      }
+    }
+  }
+
+  document.addEventListener("astro:after-swap", syncDockActive);
+  document.addEventListener("astro:page-load", syncDockActive);
+</script>

@@ -312,10 +312,10 @@ check("slug desconhecido → 404", bad.res.status === 404);
     coerced.json?.appliedFilters?.year === null &&
     coerced.json?.appliedFilters?.streaming === "all");
 }
-// Home links + plumbing
+// Catálogo (/catalogo) links + plumbing
 {
-  const { html } = await getPage("/");
-  check("Home Ver mais → explorar (5 links)", [
+  const { html } = await getPage("/catalogo");
+  check("Catálogo Ver mais → explorar (5 links)", [
     "/explorar/em-alta", "/explorar/nos-streamings", "/explorar/muito-bem-avaliados",
     "/explorar/filmes-populares", "/explorar/series-populares",
   ].every((h) => html.includes(`href="${h}"`)));

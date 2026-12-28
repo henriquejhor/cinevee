@@ -71,7 +71,9 @@ const {
 </div>
 
 <script>
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  import { isMotionReduced } from "../../lib/motion/preferences";
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   const TOLERANCE = 2;
 
   function updateCarousel(carousel: Element): void {
@@ -86,7 +88,6 @@ const {
       return;
     }
     const maxScroll = rail.scrollWidth - rail.clientWidth;
-    // Conteúdo filtrado pode encolher além da posição atual: ajusta sem animar.
     if (rail.scrollLeft > maxScroll) {
       rail.scrollLeft = Math.max(maxScroll, 0);
     }
@@ -98,44 +99,54 @@ const {
     document.querySelectorAll("[data-carousel]").forEach(updateCarousel);
   }
 
-  document.querySelectorAll("[data-carousel]").forEach((carousel) => {
-    const rail = carousel.querySelector("[data-carousel-rail]");
-    const prev = carousel.querySelector("[data-carousel-prev]");
-    const next = carousel.querySelector("[data-carousel-next]");
-    if (
-      !(rail instanceof HTMLElement) ||
-      !(prev instanceof HTMLButtonElement) ||
-      !(next instanceof HTMLButtonElement)
-    ) {
-      return;
-    }
-    const step = (): number => rail.clientWidth * 0.8;
-    const behavior = (): ScrollBehavior => (reduceMotion.matches ? "auto" : "smooth");
-    prev.addEventListener("click", () => {
-      rail.scrollBy({ left: -step(), behavior: behavior() });
-    });
-    next.addEventListener("click", () => {
-      rail.scrollBy({ left: step(), behavior: behavior() });
-    });
-    // Rola só o rail (nunca a página). Estado atualizado via rAF.
-    let ticking = false;
-    rail.addEventListener(
-      "scroll",
-      () => {
-        if (ticking) return;
-        ticking = true;
-        requestAnimationFrame(() => {
-          updateCarousel(carousel);
-          ticking = false;
-        });
-      },
-      { passive: true },
-    );
-    updateCarousel(carousel);
-  });
+  function mountCarousels(): void {
+    const carousels = document.querySelectorAll("[data-carousel]");
+    if (carousels.length === 0) return;
 
-  window.addEventListener("resize", updateAll);
-  window.addEventListener("load", updateAll);
-  // Seções com filtro (ex.: streamings) avisam quando o conteúdo muda.
-  document.addEventListener("carousel:update", updateAll);
+    carousels.forEach((carousel) => {
+      const rail = carousel.querySelector("[data-carousel-rail]");
+      const prev = carousel.querySelector("[data-carousel-prev]");
+      const next = carousel.querySelector("[data-carousel-next]");
+      if (
+        !(rail instanceof HTMLElement) ||
+        !(prev instanceof HTMLButtonElement) ||
+        !(next instanceof HTMLButtonElement) ||
+        carousel.hasAttribute("data-carousel-bound")
+      ) {
+        return;
+      }
+      carousel.setAttribute("data-carousel-bound", "");
+      const step = (): number => rail.clientWidth * 0.8;
+      const behavior = (): ScrollBehavior => (isMotionReduced() ? "auto" : "smooth");
+      prev.addEventListener("click", () => {
+        rail.scrollBy({ left: -step(), behavior: behavior() });
+      });
+      next.addEventListener("click", () => {
+        rail.scrollBy({ left: step(), behavior: behavior() });
+      });
+      let ticking = false;
+      rail.addEventListener(
+        "scroll",
+        () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(() => {
+            updateCarousel(carousel);
+            ticking = false;
+          });
+        },
+        { passive: true },
+      );
+      updateCarousel(carousel);
+    });
+
+    window.addEventListener("resize", updateAll);
+    document.addEventListener("carousel:update", updateAll);
+    onPageCleanup(() => {
+      window.removeEventListener("resize", updateAll);
+      document.removeEventListener("carousel:update", updateAll);
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountCarousels);
 </script>

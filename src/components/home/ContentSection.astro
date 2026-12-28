@@ -19,7 +19,12 @@ const { title, items, icon, moreLabel, moreHref = "/buscar", featured = false } 
 const sectionId = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 ---
 
-<section aria-labelledby={sectionId} class:list={featured ? "mt-10" : "mt-8"}>
+<section
+  aria-labelledby={sectionId}
+  data-reveal-item={!featured ? "" : undefined}
+  data-reveal-variant={!featured ? "depth" : undefined}
+  class:list={featured ? "mt-10" : "mt-8"}
+>
   <div class="flex min-h-12 items-center justify-between gap-2">
     <h2
       id={sectionId}

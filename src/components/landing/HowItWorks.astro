@@ -1,0 +1,816 @@
+---
+import type { ContentItem } from "../../types/content";
+
+interface Props {
+  /** Seções reais já carregadas em getHomeSections() — zero chamadas extras ao TMDB. */
+  sections: {
+    trending: ContentItem[];
+    topRated: ContentItem[];
+    popularMovies: ContentItem[];
+    popularTv: ContentItem[];
+    streaming: ContentItem[];
+  };
+}
+
+const { sections } = Astro.props;
+
+interface StageItem {
+  key: string;
+  id: number;
+  type: "movie" | "tv";
+  title: string;
+  year?: number;
+  rating?: number;
+  posterUrl: string;
+  hue: number;
+  isTrending: boolean;
+  isTopRated: boolean;
+}
+
+const trendingKeys = new Set(sections.trending.map((i) => `${i.type}:${i.id}`));
+const topRatedKeys = new Set(sections.topRated.map((i) => `${i.type}:${i.id}`));
+
+const poolMap = new Map<string, StageItem>();
+const candidates: ContentItem[] = [
+  ...sections.trending.slice(0, 6),
+  ...sections.topRated.slice(0, 4),
+  ...sections.popularMovies.slice(0, 4),
+  ...sections.popularTv.slice(0, 4),
+  ...sections.streaming.slice(0, 4),
+];
+
+for (const item of candidates) {
+  if (!item.posterUrl) continue;
+  const key = `${item.type}:${item.id}`;
+  if (poolMap.has(key)) continue;
+  poolMap.set(key, {
+    key,
+    id: item.id,
+    type: item.type,
+    title: item.title,
+    year: item.year,
+    rating: item.rating,
+    posterUrl: item.posterUrl,
+    hue: item.hue,
+    isTrending: trendingKeys.has(key),
+    isTopRated: topRatedKeys.has(key),
+  });
+  if (poolMap.size >= 12) break;
+}
+
+const pool = [...poolMap.values()];
+
+function pickTopFour(filterKey: "trending" | "movie" | "tv" | "topRated"): string[] {
+  let ranked: StageItem[] = [];
+  if (filterKey === "trending") {
+    ranked = pool.filter((i) => i.isTrending);
+  } else if (filterKey === "movie") {
+    ranked = pool.filter((i) => i.type === "movie");
+  } else if (filterKey === "tv") {
+    ranked = pool.filter((i) => i.type === "tv");
+  } else {
+    ranked = [...pool].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+  }
+  const picked = ranked.slice(0, 4).map((i) => i.key);
+  for (const item of pool) {
+    if (picked.length >= 4) break;
+    if (!picked.includes(item.key)) picked.push(item.key);
+  }
+  return picked;
+}
+
+const filterPresets: {
+  key: "trending" | "movie" | "tv" | "topRated";
+  label: string;
+  caption: string;
+  selected: string[];
+}[] = [
+  {
+    key: "trending",
+    label: "Em alta",
+    caption: "Os títulos com maior repercussão agora no TMDB.",
+    selected: pickTopFour("trending"),
+  },
+  {
+    key: "movie",
+    label: "Filmes",
+    caption: "Quatro filmes reais prontos para uma sessão hoje.",
+    selected: pickTopFour("movie"),
+  },
+  {
+    key: "tv",
+    label: "Séries",
+    caption: "Quatro séries reais para acompanhar no seu ritmo.",
+    selected: pickTopFour("tv"),
+  },
+  {
+    key: "topRated",
+    label: "Bem avaliados",
+    caption: "Maiores notas reais da comunidade do TMDB.",
+    selected: pickTopFour("topRated"),
+  },
+];
+
+const initialSelected = new Set(filterPresets[0].selected);
+
+const steps = [
+  {
+    number: 1,
+    title: "Caos dos streamings",
+    text: "Dezenas de pôsteres disputando atenção em abas diferentes — antes mesmo de você decidir o clima.",
+  },
+  {
+    number: 2,
+    title: "Preferências & IA",
+    text: "Em poucos toques, a aurora do CineVee filtra o ruído: o que não combina recua, o que faz sentido ganha foco.",
+  },
+  {
+    number: 3,
+    title: "Catálogo real TMDB",
+    text: "Os títulos escolhidos se alinham com dados de verdade: nota, ano e formato — nunca invenções.",
+  },
+  {
+    number: 4,
+    title: "Decisão sem scroll infinito",
+    text: "Poucas escolhas certas, com o porquê de cada uma. Você escolhe em segundos e aperta o play.",
+  },
+];
+
+// Coordenadas normalizadas (-1..1) do caos 3D — escalam perfeitamente
+// tanto no palco sticky do mobile (300px) quanto no desktop (640px).
+const scatterPositions: { nx: number; ny: number; r: number; rx: number; ry: number; s: number }[] = [
+  { nx: -0.78, ny: -0.58, r: -18, rx: 14, ry: 24, s: 0.58 },
+  { nx: -0.14, ny: -0.68, r: 9, rx: 10, ry: -10, s: 0.84 },
+  { nx: 0.62, ny: -0.54, r: 16, rx: 14, ry: -22, s: 0.56 },
+  { nx: -0.94, ny: -0.04, r: -12, rx: 6, ry: 26, s: 0.72 },
+  { nx: -0.34, ny: -0.12, r: 5, rx: -2, ry: 8, s: 1.08 },
+  { nx: 0.34, ny: -0.16, r: -6, rx: 2, ry: -8, s: 1.02 },
+  { nx: 0.94, ny: -0.02, r: 13, rx: 6, ry: -26, s: 0.68 },
+  { nx: -0.74, ny: 0.52, r: 11, rx: -10, ry: 18, s: 0.64 },
+  { nx: -0.1, ny: 0.58, r: -8, rx: -8, ry: 6, s: 0.88 },
+  { nx: 0.56, ny: 0.54, r: 13, rx: -10, ry: -18, s: 0.72 },
+  { nx: -0.96, ny: 0.68, r: -20, rx: -14, ry: 28, s: 0.55 },
+  { nx: 0.94, ny: 0.66, r: -15, rx: -14, ry: -28, s: 0.56 },
+];
+---
+
+<section
+  id="como-funciona"
+  aria-labelledby="how-title"
+  data-how-stage
+  class="relative z-10 mt-16 scroll-mt-20"
+>
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <h2
+        id="how-title"
+        class="text-balance text-2xl font-extrabold tracking-tight sm:text-3xl"
+      >
+        Como o CineVee escolhe por você
+      </h2>
+      <p
+        data-stage-caption
+        aria-live="polite"
+        class="mt-2 max-w-[54ch] text-pretty text-sm text-base-content/70 sm:text-base"
+      >
+        {filterPresets[0].caption}
+      </p>
+    </div>
+
+    <!-- Chips rápidos com indicador deslizante -->
+    <div class="cinevee-chips lg:mx-0 lg:overflow-visible lg:px-0">
+      <div
+        class="cinevee-pill-track"
+        role="group"
+        aria-label="Filtrar prévia de títulos reais"
+        data-stage-filters
+      >
+        {
+          filterPresets.map((preset, index) => (
+            <button
+              type="button"
+              data-stage-filter={preset.key}
+              data-selected={preset.selected.join(",")}
+              data-caption={preset.caption}
+              aria-pressed={index === 0 ? "true" : "false"}
+              class="cinevee-pill-btn flex min-h-12 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-[transform,background-color,border-color,color] duration-200 active:scale-[0.97]"
+              class:list={
+                index === 0
+                  ? "border-primary bg-primary text-primary-content"
+                  : "border-base-300 bg-base-200 text-base-content/70"
+              }
+            >
+              {preset.label}
+            </button>
+          ))
+        }
+        <div class="cinevee-pill-mirror" data-pill-mirror aria-hidden="true">
+          {
+            filterPresets.map((preset) => (
+              <span class="cinevee-pill-mirror-item">{preset.label}</span>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layout unificado: palco sticky 3D no TOPO no mobile e à DIREITA no desktop -->
+  <div class="mt-6 grid gap-6 lg:mt-8 lg:grid-cols-12 lg:items-start lg:gap-10">
+    <!-- Palco visual sticky 3D (mobile e desktop!) -->
+    <div class="sticky top-[3.75rem] z-20 lg:sticky lg:top-24 lg:order-2 lg:col-span-7">
+      <div
+        data-stage-canvas
+        class="relative overflow-hidden rounded-3xl border border-base-300/75 bg-base-200/90 p-3 shadow-[0_18px_40px_-22px_rgb(0_0_0/0.65)] backdrop-blur-md sm:p-5 lg:p-6"
+      >
+        <!-- Aurora expansível controlada pelo progresso do scroll -->
+        <div
+          data-stage-aurora
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 z-0 opacity-30"
+          style="background: radial-gradient(circle at 50% 48%, oklch(0.68 0.18 295 / 0.34), oklch(0.66 0.14 240 / 0.15) 44%, transparent 74%); transform: scale(0.85);"
+        />
+
+        <!-- Barra discreta do passo atual -->
+        <div class="relative z-10 mb-2 flex items-center justify-between gap-3 text-xs text-base-content/70 lg:mb-4">
+          <span data-stage-step-label class="truncate font-semibold text-base-content">
+            1 / 4 · Caos dos streamings
+          </span>
+          <span class="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-base-300/80 sm:w-24" aria-hidden="true">
+            <span
+              data-stage-progress-fill
+              class="block h-full w-full origin-left rounded-full bg-primary"
+              style="transform: scaleX(0.25);"
+            />
+          </span>
+        </div>
+
+        <!-- Palco 3D dos 12 pôsteres reais (fallback estático 4-up sem JS / reduced motion) -->
+        <div
+          data-stage-deck
+          class="stage-deck relative z-10 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"
+        >
+          {
+            pool.map((item, idx) => {
+              const isSelected = initialSelected.has(item.key);
+              const scatter = scatterPositions[idx % scatterPositions.length];
+              return (
+                <a
+                  href={`/titulo/${item.type}/${item.id}`}
+                  data-stage-card={item.key}
+                  data-selected={isSelected ? "true" : "false"}
+                  data-nx={scatter.nx}
+                  data-ny={scatter.ny}
+                  data-sr={scatter.r}
+                  data-srx={scatter.rx}
+                  data-sry={scatter.ry}
+                  data-ss={scatter.s}
+                  class:list={[
+                    "stage-card group relative block rounded-xl focus-visible:outline-2",
+                    !isSelected && "stage-card--reserve",
+                  ]}
+                  aria-label={`Ver detalhes de ${item.title}`}
+                >
+                  <div class="cinevee-poster" style={`--ph: ${item.hue}`}>
+                    <img
+                      src={item.posterUrl}
+                      alt={`Pôster de ${item.title}`}
+                      width="500"
+                      height="750"
+                      loading="lazy"
+                      class="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <span
+                      class="stage-card-badge absolute left-1.5 top-1.5 z-[3] hidden rounded-full border border-white/10 bg-black/55 px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-white/90 backdrop-blur-sm sm:inline-flex"
+                    >
+                      {item.type === "movie" ? "Filme" : "Série"}
+                    </span>
+                    <span class="cinevee-poster-sheen" aria-hidden="true" />
+                  </div>
+                  <div class="stage-card-meta mt-1.5 px-0.5">
+                    <p class="truncate text-[11px] font-semibold leading-snug text-base-content group-hover:text-primary sm:text-xs lg:text-sm">
+                      {item.title}
+                    </p>
+                    <p class="mt-0.5 truncate text-[10px] text-base-content/65 sm:text-xs">
+                      {item.year && <span>{item.year}</span>}
+                      {item.year && typeof item.rating === "number" && (
+                        <span aria-hidden="true"> · </span>
+                      )}
+                      {typeof item.rating === "number" && (
+                        <span>
+                          <span aria-hidden="true">★</span>
+                          <span class="sr-only">Nota </span>
+                          {item.rating.toFixed(1)}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </a>
+              );
+            })
+          }
+        </div>
+
+        <!-- CTA inline (discreto no mobile, completo no sm+/desktop) -->
+        <div
+          data-stage-cta-wrap
+          class="relative z-10 mt-2 hidden items-center justify-between gap-3 border-t border-base-300/60 pt-3 sm:mt-4 sm:flex sm:pt-4"
+        >
+          <p class="text-xs text-base-content/70 sm:text-sm">
+            Pronto para deixar a IA montar as suas 4 escolhas?
+          </p>
+          <a
+            href="/descobrir"
+            data-astro-reload
+            class="cinevee-cta-btn btn btn-primary h-12 min-h-12 gap-2 rounded-full px-5 text-sm font-semibold"
+          >
+            Começar agora
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="cinevee-cta-arrow"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Coluna dos 4 passos (no mobile desliza abaixo do palco sticky!) -->
+    <ol
+      class="relative z-10 space-y-5 pb-4 lg:order-1 lg:col-span-5 lg:space-y-0 lg:pb-0"
+      data-stage-steps
+    >
+      {
+        steps.map((step, index) => (
+          <li
+            data-step-item={index}
+            data-step-active={index === 0 ? "true" : "false"}
+            class="stage-step relative flex min-h-[26vh] flex-col justify-center lg:min-h-[38vh]"
+          >
+            <button
+              type="button"
+              data-step-trigger={index}
+              aria-current={index === 0 ? "step" : undefined}
+              class="group flex min-h-12 w-full cursor-pointer items-start gap-4 rounded-2xl border border-base-300/70 bg-base-200/55 p-4 text-left backdrop-blur-sm transition-[transform,background-color,border-color,opacity] duration-200 active:scale-[0.98] lg:p-5"
+            >
+              <span
+                aria-hidden="true"
+                class="stage-step-num flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-primary/10 font-display text-sm font-bold text-primary transition-[background-color,color,border-color,transform] duration-200"
+              >
+                {step.number}
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-display text-base font-bold leading-snug text-base-content">
+                  {step.title}
+                </span>
+                <span class="mt-1 block text-sm leading-6 text-base-content/70">
+                  {step.text}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))
+      }
+      <!-- CTA final no mobile (abaixo dos 4 passos) -->
+      <li class="pt-2 sm:hidden">
+        <a
+          href="/descobrir"
+          data-astro-reload
+          class="cinevee-cta-btn btn btn-primary h-12 min-h-12 w-full gap-2 rounded-full text-sm font-semibold"
+        >
+          Começar agora
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="cinevee-cta-arrow"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </a>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<script>
+  import { initSlidingPill } from "../../lib/motion/slidingPill";
+  import { isMotionReduced, onMotionChange } from "../../lib/motion/preferences";
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountHowItWorks(): void {
+    const section = document.querySelector<HTMLElement>("[data-how-stage]");
+    if (!section || section.hasAttribute("data-how-bound")) return;
+    section.setAttribute("data-how-bound", "");
+
+    const filterTrack = section.querySelector<HTMLElement>("[data-stage-filters]");
+    const filterBtns = [...section.querySelectorAll<HTMLButtonElement>("[data-stage-filter]")];
+    const stepItems = [...section.querySelectorAll<HTMLElement>("[data-step-item]")];
+    const stepTriggers = [...section.querySelectorAll<HTMLButtonElement>("[data-step-trigger]")];
+    const stepList = section.querySelector<HTMLElement>("[data-stage-steps]");
+    const stepLabel = section.querySelector<HTMLElement>("[data-stage-step-label]");
+    const progressFill = section.querySelector<HTMLElement>("[data-stage-progress-fill]");
+    const captionEl = section.querySelector<HTMLElement>("[data-stage-caption]");
+    const auroraEl = section.querySelector<HTMLElement>("[data-stage-aurora]");
+    const deck = section.querySelector<HTMLElement>("[data-stage-deck]");
+    const cards = [...section.querySelectorAll<HTMLElement>("[data-stage-card]")];
+
+    const stepTitles = [
+      "1 / 4 · Caos dos streamings",
+      "2 / 4 · Preferências & IA",
+      "3 / 4 · Catálogo real TMDB",
+      "4 / 4 · Decisão sem scroll infinito",
+    ];
+
+    const pill = filterTrack ? initSlidingPill(filterTrack) : null;
+
+    let selectedKeys = (filterBtns[0]?.dataset.selected ?? "").split(",").filter(Boolean);
+    let activeStep = 0;
+    let scrollProgress = 0;
+    let targetProgress = 0;
+    let inView = false;
+    let rafId = 0;
+    let stageActive = false;
+
+    function clamp01(v: number): number {
+      return Math.max(0, Math.min(1, v));
+    }
+    function lerp(a: number, b: number, t: number): number {
+      return a + (b - a) * t;
+    }
+    function easeOutCubic(t: number): number {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function setActiveStepUI(stepIndex: number): void {
+      activeStep = stepIndex;
+      if (stepLabel) stepLabel.textContent = stepTitles[stepIndex] ?? stepTitles[0];
+      if (progressFill && !stageActive) {
+        progressFill.style.transform = `scaleX(${((stepIndex + 1) / 4).toFixed(3)})`;
+      }
+      stepItems.forEach((item, i) => {
+        item.dataset.stepActive = i === stepIndex ? "true" : "false";
+      });
+      stepTriggers.forEach((btn, i) => {
+        if (i === stepIndex) btn.setAttribute("aria-current", "step");
+        else btn.removeAttribute("aria-current");
+      });
+    }
+
+    function getSpotlightSlot(slotIndex: number, width: number, isMobile: boolean): { x: number; y: number } {
+      const gap = isMobile ? 8 : 16;
+      const maxCardW = isMobile ? 74 : 138;
+      const minCardW = isMobile ? 62 : 104;
+      const cardW = Math.min(maxCardW, Math.max(minCardW, (width - gap * 3) / 4));
+      const totalW = cardW * 4 + gap * 3;
+      const startX = -totalW / 2 + cardW / 2;
+      return {
+        x: startX + slotIndex * (cardW + gap),
+        y: isMobile ? -10 : -12,
+      };
+    }
+
+    function renderStage(p: number): void {
+      if (!deck || !stageActive) return;
+      const isMobile = window.innerWidth < 1024;
+      const width = deck.clientWidth || (isMobile ? 304 : 620);
+      const height = deck.clientHeight || (isMobile ? 178 : 360);
+      const spreadX = width * (isMobile ? 0.36 : 0.38);
+      const spreadY = height * (isMobile ? 0.34 : 0.36);
+
+      const selectedList = cards.filter((c) => selectedKeys.includes(c.dataset.stageCard ?? ""));
+      const selectedRank = new Map<HTMLElement, number>();
+      selectedList.forEach((c, i) => selectedRank.set(c, i));
+
+      // Fases nítidas e expressivas (mobile E desktop!):
+      // 0.00–0.28: Caos 3D (tamanhos contrastantes 0.55..1.08 + rotateY/Z)
+      // 0.18–0.58: Filtro IA (descartados encolhem forte p/ 0.45 e giram rotateX(28deg))
+      // 0.46–0.80: Alinhamento 4-up limpo com nota/ano/tipo
+      // 0.78–1.00: Destaque focado no título principal (#1 → scale 1.06)
+      const focusT = easeOutCubic(clamp01((p - 0.16) / 0.36));
+      const alignT = easeOutCubic(clamp01((p - 0.44) / 0.32));
+      const decideT = easeOutCubic(clamp01((p - 0.76) / 0.2));
+
+      if (auroraEl) {
+        const auroraOp = lerp(0.24, 0.92, focusT) * lerp(1, 0.65, decideT);
+        const auroraScale = lerp(0.8, 1.25, focusT);
+        auroraEl.style.opacity = auroraOp.toFixed(3);
+        auroraEl.style.transform = `scale(${auroraScale.toFixed(3)})`;
+      }
+
+      if (progressFill) {
+        progressFill.style.transform = `scaleX(${Math.max(0.08, p).toFixed(3)})`;
+      }
+
+      const stepFromScroll = p < 0.26 ? 0 : p < 0.54 ? 1 : p < 0.8 ? 2 : 3;
+      if (stepFromScroll !== activeStep) setActiveStepUI(stepFromScroll);
+
+      for (const card of cards) {
+        const nx = Number(card.dataset.nx ?? "0");
+        const ny = Number(card.dataset.ny ?? "0");
+        const sr = Number(card.dataset.sr ?? "0");
+        const srx = Number(card.dataset.srx ?? "0");
+        const sry = Number(card.dataset.sry ?? "0");
+        const ss = Number(card.dataset.ss ?? "0.75");
+
+        const driftX = nx * spreadX * lerp(1.06, 0.94, focusT);
+        const driftY = ny * spreadY + Math.sin(p * Math.PI * 2 + nx * 2.2) * (isMobile ? 5 : 9) * (1 - alignT);
+
+        const rank = selectedRank.get(card);
+        const meta = card.querySelector<HTMLElement>(".stage-card-meta");
+        const badge = card.querySelector<HTMLElement>(".stage-card-badge");
+
+        if (rank !== undefined) {
+          const slot = getSpotlightSlot(rank, width, isMobile);
+          const x = lerp(driftX, slot.x, alignT);
+          const y = lerp(driftY, slot.y, alignT);
+          const rot = lerp(sr, 0, alignT);
+          const rx = lerp(srx, 0, alignT);
+          const ry = lerp(sry, 0, alignT);
+          // No passo 2 os escolhidos avançam (1.08); no passo 4 o #1 ganha foco (1.06).
+          const surge = Math.sin(focusT * Math.PI) * 0.08;
+          const leadBoost = rank === 0 ? decideT * 0.06 : -decideT * 0.025;
+          const scale = lerp(ss, 1.0, alignT) + surge + leadBoost;
+
+          card.style.zIndex = String(rank === 0 ? 24 : 14 + rank);
+          card.style.opacity = "1";
+          card.style.pointerEvents = "auto";
+          card.style.transform =
+            `perspective(900px) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ` +
+            `rotate(${rot.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+
+          if (meta) {
+            const metaOp = clamp01((alignT - 0.18) / 0.52);
+            meta.style.opacity = metaOp.toFixed(3);
+            meta.style.transform = `translate3d(0, ${((1 - metaOp) * 6).toFixed(1)}px, 0)`;
+          }
+          if (badge) {
+            badge.style.opacity = clamp01((focusT - 0.12) / 0.45).toFixed(3);
+          }
+        } else {
+          // Descartados recuam forte: scale 0.45, opacity 0.15, rotateX(28deg).
+          const x = driftX * (1 + focusT * 0.24);
+          const y = driftY * (1 + focusT * 0.18);
+          const rot = sr * (1 + focusT * 0.35);
+          const rx = srx + focusT * 28;
+          const ry = sry * (1 + focusT * 0.35);
+          const scale = lerp(ss, 0.45, focusT);
+          const opacity = clamp01(lerp(0.95, 0.15, focusT) - alignT * 0.15);
+
+          card.style.zIndex = "1";
+          card.style.opacity = opacity.toFixed(3);
+          card.style.pointerEvents = opacity > 0.25 ? "auto" : "none";
+          card.style.transform =
+            `perspective(900px) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ` +
+            `rotate(${rot.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+
+          if (meta) meta.style.opacity = "0";
+          if (badge) badge.style.opacity = "0";
+        }
+      }
+    }
+
+    function computeTargetProgress(): void {
+      if (!stepList) return;
+      const rect = stepList.getBoundingClientRect();
+      const vh = window.innerHeight || 760;
+      // Inicia assim que o 1º passo entra sob o palco sticky, completa no 4º passo.
+      const triggerY = window.innerWidth < 1024 ? vh * 0.56 : vh * 0.42;
+      const scrollable = Math.max(180, rect.height - vh * 0.32);
+      targetProgress = clamp01((triggerY - rect.top) / scrollable);
+    }
+
+    function updateStageMode(): void {
+      const shouldEnhance = !isMotionReduced();
+      stageActive = shouldEnhance;
+      if (section) section.dataset.stageEnhanced = shouldEnhance ? "true" : "false";
+
+      if (shouldEnhance) {
+        computeTargetProgress();
+        scrollProgress = targetProgress;
+        renderStage(scrollProgress);
+      } else {
+        for (const card of cards) {
+          card.style.transform = "";
+          card.style.opacity = "";
+          card.style.zIndex = "";
+          card.style.pointerEvents = "";
+          const meta = card.querySelector<HTMLElement>(".stage-card-meta");
+          const badge = card.querySelector<HTMLElement>(".stage-card-badge");
+          if (meta) {
+            meta.style.opacity = "";
+            meta.style.transform = "";
+          }
+          if (badge) badge.style.opacity = "";
+        }
+        if (auroraEl) {
+          auroraEl.style.opacity = "";
+          auroraEl.style.transform = "";
+        }
+        setActiveStepUI(activeStep);
+      }
+    }
+
+    function tick(): void {
+      rafId = 0;
+      if (!stageActive || !inView || document.visibilityState === "hidden") return;
+      scrollProgress += (targetProgress - scrollProgress) * 0.16;
+      renderStage(scrollProgress);
+      if (Math.abs(targetProgress - scrollProgress) > 0.0015) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function requestTick(): void {
+      if (!stageActive || !inView || document.visibilityState === "hidden") return;
+      computeTargetProgress();
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    function applyFilter(btn: HTMLButtonElement): void {
+      const nextKeys = (btn.dataset.selected ?? "").split(",").filter(Boolean);
+      const nextCaption = btn.dataset.caption ?? "";
+      selectedKeys = nextKeys;
+
+      for (const b of filterBtns) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+      pill?.update(btn);
+      if (captionEl && nextCaption) captionEl.textContent = nextCaption;
+
+      const selectedSet = new Set(nextKeys);
+      for (const card of cards) {
+        const isOn = selectedSet.has(card.dataset.stageCard ?? "");
+        card.dataset.selected = isOn ? "true" : "false";
+        card.classList.toggle("stage-card--reserve", !isOn);
+      }
+
+      if (stageActive && deck) {
+        deck.dataset.filtering = "true";
+        window.setTimeout(() => {
+          if (deck) delete deck.dataset.filtering;
+        }, 340);
+        renderStage(scrollProgress);
+      }
+    }
+
+    const onFilterClick = (event: Event) => {
+      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-stage-filter]");
+      if (btn) applyFilter(btn);
+    };
+    filterTrack?.addEventListener("click", onFilterClick);
+
+    stepTriggers.forEach((btn, idx) => {
+      btn.addEventListener("click", () => {
+        setActiveStepUI(idx);
+        const item = stepItems[idx];
+        item?.scrollIntoView({ behavior: isMotionReduced() ? "auto" : "smooth", block: "center" });
+      });
+    });
+
+    const onResize = () => {
+      updateStageMode();
+      pill?.measure();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (document.visibilityState === "visible" && inView) {
+        requestTick();
+      }
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          inView = entries.some((e) => e.isIntersecting);
+          if (inView) requestTick();
+          else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { rootMargin: "140px 0px" },
+      );
+      observer.observe(section);
+    }
+
+    window.addEventListener("scroll", requestTick, { passive: true });
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    const offMotion = onMotionChange(() => updateStageMode());
+
+    onPageCleanup(() => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      filterTrack?.removeEventListener("click", onFilterClick);
+      window.removeEventListener("scroll", requestTick);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+      observer?.disconnect();
+      offMotion();
+    });
+
+    updateStageMode();
+  }
+
+  document.addEventListener("astro:page-load", mountHowItWorks);
+</script>
+
+<style>
+  /* Padrão SSR / reduced-motion: mostra os 4 escolhidos limpos em grid */
+  .stage-card--reserve {
+    display: none;
+  }
+
+  .stage-step[data-step-active="true"] > button {
+    border-color: color-mix(in oklab, var(--color-primary) 58%, transparent);
+    background-color: color-mix(in oklab, var(--color-base-200) 92%, transparent);
+  }
+  .stage-step[data-step-active="true"] .stage-step-num {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary);
+    color: var(--color-primary-content);
+    transform: scale(1.08);
+  }
+
+  /* Palco 3D unificado ATIVO tanto no mobile quanto no desktop */
+  [data-stage-enhanced="true"] .stage-deck {
+    display: block;
+    height: 178px;
+  }
+  [data-stage-enhanced="true"] .stage-card,
+  [data-stage-enhanced="true"] .stage-card--reserve {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: clamp(62px, 18.5vw, 74px);
+    margin-left: calc(clamp(62px, 18.5vw, 74px) / -2);
+    margin-top: -54px;
+    will-change: transform, opacity;
+  }
+  [data-stage-enhanced="true"] [data-filtering="true"] .stage-card,
+  [data-stage-enhanced="true"] [data-filtering="true"] .stage-card--reserve {
+    transition:
+      opacity 240ms var(--ease-out-quint),
+      transform 300ms var(--ease-out-expo);
+  }
+  [data-stage-enhanced="true"] .stage-step {
+    opacity: 0.6;
+    transition: opacity var(--dur-base) var(--ease-out-quint);
+  }
+  [data-stage-enhanced="true"] .stage-step[data-step-active="true"] {
+    opacity: 1;
+  }
+
+  @media (min-width: 640px) {
+    [data-stage-enhanced="true"] .stage-deck {
+      height: 224px;
+    }
+    [data-stage-enhanced="true"] .stage-card,
+    [data-stage-enhanced="true"] .stage-card--reserve {
+      width: clamp(82px, 14vw, 98px);
+      margin-left: calc(clamp(82px, 14vw, 98px) / -2);
+      margin-top: -72px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    [data-stage-enhanced="true"] .stage-deck {
+      height: 360px;
+    }
+    [data-stage-enhanced="true"] .stage-card,
+    [data-stage-enhanced="true"] .stage-card--reserve {
+      width: clamp(104px, 10.2vw, 136px);
+      margin-left: calc(clamp(104px, 10.2vw, 136px) / -2);
+      margin-top: -102px;
+    }
+  }
+
+  :global(html[data-motion="reduced"]) .stage-card--reserve {
+    display: none !important;
+  }
+  :global(html[data-motion="reduced"]) [data-how-stage] .sticky {
+    position: static;
+  }
+</style>

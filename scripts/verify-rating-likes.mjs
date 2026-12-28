@@ -182,8 +182,8 @@ check("FeedActivityCard: like só em rating (fav/rec sem botão)",
 const feedCardsJs = codeOnly(readFile("../public/scripts/feed-cards.js"));
 check("feed-cards.js hidrata like via builder (rating c/ count)",
   /like-slot/.test(feedCardsJs) && /buildControl/.test(feedCardsJs));
-const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home SSR + scripts sociais (sem sessão server-side)",
+const homePage = codeOnly(readFile("../src/pages/catalogo.astro"));
+check("Catálogo SSR + scripts sociais (sem sessão server-side)",
   !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /feed-cards\.js/.test(homePage) && /rating-likes\.js/.test(homePage));

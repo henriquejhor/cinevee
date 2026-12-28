@@ -1,0 +1,266 @@
+---
+import type { ContentItem } from "../../types/content";
+import LandingCtas from "./LandingCtas.astro";
+
+interface Props {
+  /** 3–5 pôsteres reais do TMDB para o leque tátil de fechamento. */
+  posters?: ContentItem[];
+}
+
+const { posters = [] } = Astro.props;
+const deck = posters.filter((p) => p.posterUrl).slice(0, 5);
+---
+
+<section
+  aria-labelledby="closing-title"
+  data-closing-section
+  data-reveal-item
+  data-reveal-variant="depth"
+  class="relative z-10 mt-16 border-t border-base-300/60 pt-14 text-center"
+>
+  {
+    deck.length > 0 && (
+      <div class="mb-9 flex justify-center">
+        <button
+          type="button"
+          data-closing-deck
+          aria-pressed="false"
+          aria-label="Abrir ou fechar o leque de recomendações"
+          class="closing-deck group relative h-[156px] w-[260px] cursor-pointer rounded-2xl focus-visible:outline-2 sm:h-[186px] sm:w-[340px]"
+          style="perspective: 960px;"
+        >
+          {deck.map((item, idx) => {
+            const center = (deck.length - 1) / 2;
+            const offset = idx - center;
+            return (
+              <span
+                class="closing-card"
+                data-closing-card
+                data-slot={offset}
+                style={`--slot: ${offset}; z-index: ${10 - Math.abs(Math.round(offset))};`}
+                aria-hidden="true"
+              >
+                <span class="cinevee-poster block h-full w-full shadow-[0_18px_34px_-14px_rgb(0_0_0/0.72)]" style={`--ph: ${item.hue}`}>
+                  <img
+                    src={item.posterUrl}
+                    alt=""
+                    width="500"
+                    height="750"
+                    loading="lazy"
+                    class="absolute inset-0 h-full w-full object-cover"
+                  />
+                </span>
+              </span>
+            );
+          })}
+        </button>
+      </div>
+    )
+  }
+
+  <h2
+    id="closing-title"
+    class="mx-auto max-w-[22ch] text-balance text-2xl font-extrabold tracking-tight sm:text-3xl"
+  >
+    Menos opções. Melhores escolhas.
+  </h2>
+  <p class="mx-auto mt-3 max-w-[46ch] text-pretty text-base text-base-content/70">
+    Comece pelo questionário ou vá direto ao catálogo — do seu jeito, sem conta.
+  </p>
+  <div class="mt-7">
+    <LandingCtas />
+  </div>
+</section>
+
+<script>
+  import { isMotionReduced, onMotionChange } from "../../lib/motion/preferences";
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountClosingDeck(): void {
+    const section = document.querySelector<HTMLElement>("[data-closing-section]");
+    if (!section || section.hasAttribute("data-closing-bound")) return;
+    section.setAttribute("data-closing-bound", "");
+
+    const deckBtn = section.querySelector<HTMLButtonElement>("[data-closing-deck]");
+    const primaryCta = section.querySelector<HTMLElement>("[data-cta-primary]");
+    const cards = [...section.querySelectorAll<HTMLElement>("[data-closing-card]")];
+    if (!deckBtn || cards.length === 0) return;
+
+    let lockedOpen = false;
+    let hovering = false;
+    let scrollOpen = 0;
+    let curOpen = 0;
+    let rafId = 0;
+    let inView = false;
+
+    function applyFan(amount: number): void {
+      const mobile = window.innerWidth < 640;
+      const spreadMin = mobile ? 6 : 8;
+      const spreadMax = mobile ? 36 : 56;
+      const spread = spreadMin + (spreadMax - spreadMin) * amount;
+      const rot = 2.5 + 11.5 * amount;
+      const rotY = -9 * amount;
+      const liftY = -2 - 12 * amount;
+
+      for (const card of cards) {
+        const slot = Number(card.dataset.slot ?? "0");
+        const tx = slot * spread;
+        const ty = slot * slot * (1.2 + 2.4 * amount) + liftY;
+        const rz = slot * rot;
+        const ry = slot * rotY;
+        const sc = 0.88 + 0.14 * amount - Math.abs(slot) * 0.025;
+        card.style.transform =
+          `perspective(960px) translate(-50%, -50%) translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) ` +
+          `rotate(${rz.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+      }
+    }
+
+    function clearInline(): void {
+      for (const card of cards) card.style.transform = "";
+    }
+
+    function targetAmount(): number {
+      if (lockedOpen || hovering) return 1.1;
+      return scrollOpen;
+    }
+
+    function tick(): void {
+      rafId = 0;
+      if (isMotionReduced() || document.visibilityState === "hidden") return;
+      const t = targetAmount();
+      curOpen += (t - curOpen) * 0.15;
+      applyFan(curOpen);
+      if (Math.abs(t - curOpen) > 0.004) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function schedule(): void {
+      if (isMotionReduced()) {
+        clearInline();
+        return;
+      }
+      if (!rafId && document.visibilityState === "visible") {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function updateScroll(): void {
+      if (!section) return;
+      const rect = section.getBoundingClientRect();
+      const vh = window.innerHeight || 760;
+      scrollOpen = Math.max(0, Math.min(1, (vh * 0.96 - rect.top) / (vh * 0.62)));
+    }
+
+    deckBtn.addEventListener("click", () => {
+      lockedOpen = !lockedOpen;
+      deckBtn.setAttribute("aria-pressed", String(lockedOpen));
+      section.dataset.deckOpen = lockedOpen ? "true" : "false";
+      schedule();
+    });
+
+    if (primaryCta) {
+      primaryCta.addEventListener("pointerenter", (e) => {
+        if (e.pointerType !== "touch") {
+          hovering = true;
+          section.dataset.deckOpen = "true";
+          schedule();
+        }
+      });
+      primaryCta.addEventListener("pointerleave", () => {
+        hovering = false;
+        if (!lockedOpen) section.dataset.deckOpen = "false";
+        schedule();
+      });
+      primaryCta.addEventListener("focus", () => {
+        hovering = true;
+        section.dataset.deckOpen = "true";
+        schedule();
+      });
+      primaryCta.addEventListener("blur", () => {
+        hovering = false;
+        if (!lockedOpen) section.dataset.deckOpen = "false";
+        schedule();
+      });
+    }
+
+    const onScroll = () => {
+      if (!inView) return;
+      updateScroll();
+      schedule();
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          inView = entries.some((e) => e.isIntersecting);
+          if (inView) {
+            updateScroll();
+            schedule();
+          } else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { rootMargin: "120px 0px" },
+      );
+      observer.observe(section);
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const offMotion = onMotionChange((reduced) => {
+      if (reduced) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        clearInline();
+      } else {
+        updateScroll();
+        schedule();
+      }
+    });
+
+    onPageCleanup(() => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      window.removeEventListener("scroll", onScroll);
+      observer?.disconnect();
+      offMotion();
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountClosingDeck);
+</script>
+
+<style>
+  .closing-card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 82px;
+    aspect-ratio: 2 / 3;
+    transform-origin: center 125%;
+    transform:
+      translate(-50%, -50%)
+      translate3d(calc(var(--slot) * 10px), calc(var(--slot) * var(--slot) * 1.4px), 0)
+      rotate(calc(var(--slot) * 3deg));
+    will-change: transform;
+  }
+
+  @media (min-width: 640px) {
+    .closing-card {
+      width: 98px;
+    }
+  }
+
+  :global(html[data-motion="reduced"]) [data-closing-section][data-deck-open="true"] .closing-card {
+    transform:
+      translate(-50%, -54%)
+      translate3d(calc(var(--slot) * 34px), calc(var(--slot) * var(--slot) * 2.6px), 0)
+      rotate(calc(var(--slot) * 11deg));
+  }
+</style>

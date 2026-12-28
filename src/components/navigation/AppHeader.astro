@@ -1,15 +1,31 @@
 ---
 import NotificationsBell from "../notifications/NotificationsBell.astro";
 
-// AppHeader: marca central preservada + ação discreta de conta.
-// Páginas estáticas (prerender) não conhecem a sessão server-side,
-// então o estado (entrar vs. perfil) é resolvido client-side via
-// GET /api/auth/user. Sem JS, o link "Entrar" permanece visível.
+// AppHeader: marca central no sm+/desktop, layout flex seguro em 360px
+// (zero colisão mesmo logado com sino + perfil + preferências visuais).
+const pathname = Astro.url.pathname;
+const onLanding = pathname === "/";
 ---
 
-<header class="sticky top-0 z-40 border-b border-base-300/60 bg-base-100/85 backdrop-blur-md">
-  <div class="relative mx-auto flex min-h-14 max-w-6xl items-center justify-center px-4 sm:px-6 lg:px-8">
-    <a href="/" class="flex min-h-12 items-center gap-1.5 rounded-lg px-3" aria-label="CineVee — início">
+<header
+  transition:persist="cinevee-header"
+  class="sticky top-0 z-40 border-b border-base-300/60 bg-base-100/85 backdrop-blur-md"
+>
+  <div class="relative mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-1 px-2 sm:justify-center sm:px-6 lg:px-8">
+    <!-- Atalho "Apresentação" (sm+ esquerda; mobile compacto à direita com ícone). -->
+    <a
+      href="/"
+      aria-current={onLanding ? "page" : undefined}
+      class="hidden min-h-12 items-center rounded-lg px-2.5 text-sm font-medium text-base-content/70 hover:text-base-content sm:absolute sm:left-4 sm:inline-flex lg:hidden"
+    >
+      Apresentação
+    </a>
+
+    <a
+      href="/catalogo"
+      class="flex min-h-12 shrink-0 items-center gap-1.5 rounded-lg px-2 sm:px-3"
+      aria-label="CineVee — catálogo"
+    >
       <svg
         aria-hidden="true"
         width="18"
@@ -20,15 +36,132 @@ import NotificationsBell from "../notifications/NotificationsBell.astro";
       >
         <path d="M12 2.5 14.3 9l6.7.1-5.4 4 2 6.5-5.6-3.9-5.6 3.9 2-6.5-5.4-4 6.7-.1L12 2.5Z" />
       </svg>
-      <span class="font-display text-base font-extrabold tracking-[0.22em]">CINEVEE</span>
+      <span class="font-display text-sm font-extrabold tracking-[0.16em] sm:text-base sm:tracking-[0.22em]">
+        CINEVEE
+      </span>
     </a>
 
-    <div class="absolute right-4 flex items-center sm:right-6 lg:right-8">
+    <div class="flex shrink-0 items-center sm:absolute sm:right-6 lg:right-8">
+      <a
+        href="/"
+        aria-current={onLanding ? "page" : undefined}
+        class="hidden min-h-12 items-center rounded-lg px-3 text-sm font-medium text-base-content/70 hover:text-base-content lg:inline-flex"
+      >
+        Apresentação
+      </a>
+      <a
+        href="/"
+        aria-current={onLanding ? "page" : undefined}
+        aria-label="Apresentação"
+        title="Apresentação"
+        class="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full text-base-content/70 hover:bg-base-200 hover:text-base-content sm:hidden"
+      >
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 3l1.9 5.5L19.5 10l-5.6 1.5L12 17l-1.9-5.5L4.5 10l5.6-1.5L12 3Z" />
+        </svg>
+      </a>
+
+      <!-- Popover de Preferências Visuais (Tema + Animações) -->
+      <div class="relative" data-prefs-root>
+        <button
+          id="appheader-prefs-btn"
+          type="button"
+          aria-label="Preferências visuais"
+          aria-expanded="false"
+          aria-controls="cinevee-prefs-popover"
+          class="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full text-base-content/70 transition-[transform,background-color,color] duration-150 hover:bg-base-200 hover:text-base-content active:scale-[0.95]"
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
+          </svg>
+        </button>
+
+        <div
+          id="cinevee-prefs-popover"
+          role="dialog"
+          aria-label="Preferências visuais"
+          data-open="false"
+          class="prefs-popover fixed right-3 top-16 z-50 w-[min(17.5rem,calc(100vw-1.5rem))] origin-top-right rounded-2xl border border-base-300 bg-base-200/95 p-3.5 shadow-[0_18px_38px_-14px_rgb(0_0_0/0.45)] backdrop-blur-xl sm:absolute sm:right-0 sm:top-[calc(100%+0.45rem)]"
+        >
+          <div>
+            <p class="px-1 text-xs font-semibold text-base-content/70">Tema</p>
+            <div class="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-base-100/70 p-1" role="group" aria-label="Escolha o tema">
+              <button
+                type="button"
+                data-set-theme="dark"
+                aria-pressed="true"
+                class="prefs-toggle-btn flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+              >
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+                </svg>
+                Escuro
+              </button>
+              <button
+                type="button"
+                data-set-theme="cinevee-light"
+                aria-pressed="false"
+                class="prefs-toggle-btn flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+              >
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
+                </svg>
+                Claro
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-3.5 border-t border-base-300/70 pt-3">
+            <p class="px-1 text-xs font-semibold text-base-content/70">Animações</p>
+            <div class="mt-2 grid grid-cols-2 gap-1.5 rounded-xl bg-base-100/70 p-1" role="group" aria-label="Controle de animações">
+              <button
+                type="button"
+                data-set-motion="full"
+                aria-pressed="true"
+                class="prefs-toggle-btn flex min-h-12 cursor-pointer items-center justify-center rounded-lg text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+              >
+                Ligadas
+              </button>
+              <button
+                type="button"
+                data-set-motion="reduced"
+                aria-pressed="false"
+                class="prefs-toggle-btn flex min-h-12 cursor-pointer items-center justify-center rounded-lg text-xs font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+              >
+                Reduzidas
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <NotificationsBell />
       <a
         id="appheader-login"
         href="/entrar"
-        class="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full px-4 text-sm font-semibold text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        class="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full px-3 text-sm font-semibold text-base-content/70 hover:bg-base-200 hover:text-base-content sm:px-4"
       >
         Entrar
       </a>
@@ -36,7 +169,7 @@ import NotificationsBell from "../notifications/NotificationsBell.astro";
         id="appheader-account"
         href="/perfil"
         style="display: none"
-        class="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full px-3 text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        class="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full text-base-content/70 hover:bg-base-200 hover:text-base-content"
         aria-label="Meu perfil"
       >
         <svg
@@ -59,6 +192,97 @@ import NotificationsBell from "../notifications/NotificationsBell.astro";
 </header>
 
 <script>
+  import {
+    getThemePreference,
+    isMotionReduced,
+    setMotionPreference,
+    setThemePreference,
+  } from "../../lib/motion/preferences";
+
+  // Popover de Preferências Visuais (Tema + Animações)
+  const root = document.querySelector<HTMLElement>("[data-prefs-root]");
+  const trigger = document.getElementById("appheader-prefs-btn") as HTMLButtonElement | null;
+  const popover = document.getElementById("cinevee-prefs-popover") as HTMLElement | null;
+
+  if (root && trigger && popover) {
+    const themeBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-theme]")];
+    const motionBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-motion]")];
+
+    function syncButtons(): void {
+      const currentTheme = getThemePreference();
+      const reduced = isMotionReduced();
+
+      for (const btn of themeBtns) {
+        const on = btn.dataset.setTheme === currentTheme;
+        btn.setAttribute("aria-pressed", String(on));
+        btn.classList.toggle("bg-primary", on);
+        btn.classList.toggle("text-primary-content", on);
+        btn.classList.toggle("text-base-content/70", !on);
+      }
+      for (const btn of motionBtns) {
+        const on = (btn.dataset.setMotion === "reduced") === reduced;
+        btn.setAttribute("aria-pressed", String(on));
+        btn.classList.toggle("bg-primary", on);
+        btn.classList.toggle("text-primary-content", on);
+        btn.classList.toggle("text-base-content/70", !on);
+      }
+    }
+
+    function setOpen(open: boolean): void {
+      if (!popover || !trigger) return;
+      popover.dataset.open = open ? "true" : "false";
+      trigger.setAttribute("aria-expanded", String(open));
+      if (open) syncButtons();
+    }
+
+    trigger.addEventListener("click", () => {
+      setOpen(popover.dataset.open !== "true");
+    });
+
+    themeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.setTheme === "cinevee-light" ? "cinevee-light" : "dark";
+        setThemePreference(value);
+        syncButtons();
+      });
+    });
+
+    motionBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.setMotion === "reduced" ? "reduced" : "full";
+        setMotionPreference(value);
+        syncButtons();
+      });
+    });
+
+    document.addEventListener("click", (event) => {
+      if (popover.dataset.open !== "true") return;
+      if (!root.contains(event.target as Node)) setOpen(false);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && popover.dataset.open === "true") {
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+
+    document.addEventListener("astro:before-swap", () => {
+      setOpen(false);
+    });
+
+    document.addEventListener("astro:page-load", () => {
+      const onLanding = window.location.pathname === "/";
+      document.querySelectorAll<HTMLAnchorElement>('header a[href="/"]').forEach((link) => {
+        if (onLanding) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      });
+      syncButtons();
+    });
+
+    syncButtons();
+  }
+
   // Resolvedor discreto de estado de conta: sem impacto no SSR/prerender.
   (function () {
     var login = document.getElementById("appheader-login") as HTMLElement;
@@ -82,3 +306,26 @@ import NotificationsBell from "../notifications/NotificationsBell.astro";
       });
   })();
 </script>
+
+<style>
+  .prefs-popover {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, -4px, 0) scale(0.95);
+    pointer-events: none;
+    transition:
+      opacity 180ms var(--ease-out-quint),
+      transform 200ms var(--ease-out-expo),
+      visibility 0s linear 180ms;
+  }
+  .prefs-popover[data-open="true"] {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+    transition:
+      opacity 180ms var(--ease-out-quint),
+      transform 200ms var(--ease-out-expo),
+      visibility 0s linear 0s;
+  }
+</style>

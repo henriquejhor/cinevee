@@ -8,7 +8,7 @@
  * - `code` ausente ou troca falha → 303 /entrar?error=oauth (genérico,
  *   sem vazar motivo, tokens ou PII).
  * - `next` opcional passa por sanitizeNext (anti open-redirect);
- *   ausente → "/" (padrão deste callback).
+ *   ausente → "/catalogo" (padrão deste callback: cai no produto).
  * - GET puro: sem POST, sem impacto no checkOrigin/CSRF.
  * - Sem service_role, sem localStorage, sem provider_token, sem scopes
  *   extras (identidade básica do provider).
@@ -29,7 +29,7 @@ const OAUTH_FALLBACK = "/entrar?error=oauth";
 export const GET: APIRoute = async ({ request, cookies, url }) => {
   const code = url.searchParams.get("code");
   const rawNext = url.searchParams.get("next");
-  const dest = rawNext ? sanitizeNext(rawNext) : "/";
+  const dest = rawNext ? sanitizeNext(rawNext) : "/catalogo";
 
   const fail = () =>
     new Response(null, { status: 303, headers: { Location: OAUTH_FALLBACK } });

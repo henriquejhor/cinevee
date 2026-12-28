@@ -4,7 +4,7 @@
  * Não duplica as suítes existentes — cobre os contratos NOVOS da etapa:
  * - TTL de inatividade da sessão de /descobrir (puros + wiring);
  * - normalizadores de privacidade (9 campos, com toUserProfile);
- * - Home SSR (dinâmica, com Cache-Control);
+ * - Landing (/) + Catálogo (/catalogo) SSR (dinâmica, com Cache-Control);
  * - guards de UX social (likes/comments/follow/feed);
  * - ausência do token "<script>" em comentários .astro (Vite scan).
  *
@@ -148,12 +148,17 @@ check("syncPrivacyUi hidrata allowRatingComments", /privacyComments\.checked = s
 check("hidratação SSR camelCase", /checked=\{privacy\.allowRatingComments\}/.test(readFile("../src/pages/perfil/editar.astro")));
 check("API doc diz 9 campos", /os 9 campos/.test(readFile("../src/pages/api/profile/privacy.ts")));
 
-// ------------------------------------------------- D. Home SSR (dinâmica)
+// ------------------------------------------------- D. Landing + Catálogo SSR (dinâmica)
 const home = codeOnly(readFile("../src/pages/index.astro"));
-check("Home SSR + Cache-Control curto",
+check("Landing SSR + Cache-Control curto",
   !/prerender\s*=\s*true/.test(home)
   && /Cache-Control/.test(home) && /stale-while-revalidate/.test(home));
-check("Home sem sessão server-side", !/getCurrentUser/.test(home));
+check("Landing sem sessão server-side", !/getCurrentUser/.test(home));
+const catalogo = codeOnly(readFile("../src/pages/catalogo.astro"));
+check("Catálogo SSR + Cache-Control curto",
+  !/prerender\s*=\s*true/.test(catalogo)
+  && /Cache-Control/.test(catalogo) && /stale-while-revalidate/.test(catalogo));
+check("Catálogo sem sessão server-side", !/getCurrentUser/.test(catalogo));
 
 // ------------------------------------------------- E. likes/comments/follow/feed
 const likes = codeOnly(readFile("../public/scripts/rating-likes.js"));

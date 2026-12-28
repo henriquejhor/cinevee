@@ -70,6 +70,7 @@
   --dur-fast: 150ms;
   --dur-base: 220ms;
   --dur-slow: 280ms;
+  --dur-enter: 560ms;
   /* Padrão de toda transição utilitária do Tailwind */
   --default-transition-timing-function: var(--ease-tactile);
 
@@ -78,6 +79,95 @@
   --cinevee-aurora-b: oklch(0.66 0.13 245 / 0.15);
   --cinevee-aurora-c: oklch(0.74 0.11 210 / 0.13);
   --cinevee-dock-offset: calc(1rem + env(safe-area-inset-bottom, 0px));
+  --cinevee-poster-ring: oklch(1 0 0 / 0.1);
+  --cinevee-thread-track: oklch(1 0 0 / 0.11);
+  --cinevee-thread-glow: oklch(0.72 0.115 300 / 0.45);
+}
+
+/* ---------- Tema Claro Editorial ("Claro, mas não branco") ----------
+   Papel/marfim quente + grafite profundo + violeta denso (WCAG AA). */
+html[data-theme="cinevee-light"] {
+  color-scheme: light;
+  --color-base-100: oklch(0.953 0.014 84); /* #f4f0e8 — marfim quente */
+  --color-base-200: oklch(0.918 0.018 82); /* #eae4d8 */
+  --color-base-300: oklch(0.872 0.022 80); /* #ddd5c6 — hairline */
+  --color-base-content: oklch(0.205 0.02 285); /* #17151f — grafite profundo */
+  --color-primary: oklch(0.495 0.21 285); /* #5e3fd4 — violeta denso AA */
+  --color-primary-content: oklch(0.98 0.006 84); /* off-white quente */
+  --color-secondary: oklch(0.45 0.11 220);
+  --color-secondary-content: oklch(0.98 0.006 84);
+  --color-accent: oklch(0.56 0.13 65);
+  --color-accent-content: oklch(0.98 0.006 84);
+  --color-neutral: oklch(0.83 0.018 82);
+  --color-neutral-content: oklch(0.205 0.02 285);
+  --color-info: oklch(0.47 0.13 235);
+  --color-info-content: oklch(0.98 0.006 84);
+  --color-success: oklch(0.46 0.13 155);
+  --color-success-content: oklch(0.98 0.006 84);
+  --color-warning: oklch(0.56 0.14 75);
+  --color-warning-content: oklch(0.18 0.04 75);
+  --color-error: oklch(0.5 0.19 25);
+  --color-error-content: oklch(0.98 0.006 84);
+
+  /* Aurora mais suave sobre papel quente — sem lavar o contraste */
+  --cinevee-aurora-a: oklch(0.58 0.18 288 / 0.16);
+  --cinevee-aurora-b: oklch(0.56 0.13 245 / 0.1);
+  --cinevee-aurora-c: oklch(0.62 0.1 205 / 0.08);
+  --cinevee-poster-ring: oklch(0.2 0.02 280 / 0.14);
+  --cinevee-thread-track: oklch(0.2 0.02 280 / 0.12);
+  --cinevee-thread-glow: oklch(0.495 0.21 285 / 0.35);
+  scrollbar-color: oklch(0.7 0.016 80) transparent;
+}
+
+html[data-theme="cinevee-light"] ::-webkit-scrollbar-thumb {
+  background: oklch(0.7 0.016 80);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+}
+
+html[data-theme="cinevee-light"] ::-webkit-scrollbar-thumb:hover {
+  background-color: oklch(0.58 0.018 80);
+  background-clip: content-box;
+}
+
+html[data-theme="cinevee-light"] .cinevee-aurora::after {
+  opacity: 0.03;
+}
+
+html[data-theme="cinevee-light"] .cinevee-hero-aurora-svg {
+  opacity: 0.38;
+}
+
+html[data-theme="cinevee-light"] .cinevee-watched-on {
+  border-color: rgb(16 122 87 / 0.45);
+  background-color: rgb(20 120 85 / 0.12);
+  color: #0d4a35;
+}
+html[data-theme="cinevee-light"] .cinevee-watched-on:hover {
+  background-color: rgb(20 120 85 / 0.2);
+  border-color: rgb(16 122 87 / 0.65);
+}
+
+html[data-theme="cinevee-light"] .cinevee-vignette {
+  background: radial-gradient(120% 90% at 50% 20%, transparent 58%, rgb(23 21 31 / 0.2) 100%);
+}
+
+html[data-theme="cinevee-light"] .cinevee-backdrop-aurora {
+  background: radial-gradient(
+    60% 50% at 20% 0%,
+    oklch(0.56 0.18 288 / 0.12),
+    transparent 70%
+  );
+}
+
+html[data-theme="cinevee-light"] .cinevee-poster-sheen {
+  background: radial-gradient(
+    circle at 50% 50%,
+    oklch(1 0 0 / 0.36) 0%,
+    oklch(1 0 0 / 0.1) 28%,
+    transparent 58%
+  );
 }
 
 html {
@@ -328,37 +418,279 @@ h6 {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 2;
+  pointer-events: none;
   background: linear-gradient(to top, oklch(0 0 0 / 0.35), transparent 45%);
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.1);
+  box-shadow: inset 0 0 0 1px var(--cinevee-poster-ring);
 }
 
-/* Detalhes: vinheta + aurora sutil sobre o backdrop.
-   Camadas estáticas (sem animação): dão profundidade sem poluir
-   nem competir com o pôster. */
-.cinevee-vignette {
-  background: radial-gradient(120% 90% at 50% 20%, transparent 55%, rgb(0 0 0 / 0.5) 100%);
+/* Brilho especular contido no anel interno de 1px do pôster.
+   Só existe em dispositivos com pointer fino; zero custo no mobile. */
+.cinevee-poster-sheen {
+  display: none;
 }
 
-.cinevee-backdrop-aurora {
-  background: radial-gradient(
-    60% 50% at 20% 0%,
-    oklch(0.65 0.18 290 / 0.14),
-    transparent 70%
-  );
+@media (hover: hover) and (pointer: fine) {
+  .cinevee-poster-sheen {
+    display: block;
+    position: absolute;
+    inset: -35%;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      circle at 50% 50%,
+      oklch(1 0 0 / 0.22) 0%,
+      oklch(1 0 0 / 0.06) 28%,
+      transparent 58%
+    );
+    transition: opacity var(--dur-base) var(--ease-out-quint);
+    will-change: transform, opacity;
+  }
 }
+
 /* Microinteração do card: elevação leve no hover (só pointer fino),
    pressão rápida no touch — todos os controles partilham os tokens. */
 .cinevee-card {
   transition: transform var(--dur-base) var(--ease-out-quint);
+  transform-style: preserve-3d;
 }
 .cinevee-card:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
   transition-duration: var(--dur-press);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .cinevee-card:hover {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
+  }
+  .cinevee-card[data-tilting="true"] {
+    transition: none;
+  }
+}
+
+/* Revelação única via IntersectionObserver (progressive enhancement):
+   visível por padrão se o JS falhar ou antes de inicializar. */
+.cinevee-reveal[data-reveal="pending"] {
+  opacity: 0;
+  transform: perspective(1000px) translate3d(0, 26px, 0) scale(0.95);
+}
+.cinevee-reveal[data-reveal-variant="depth"][data-reveal="pending"] {
+  opacity: 0;
+  transform: perspective(1000px) translate3d(0, 36px, 0) scale(0.9);
+}
+.cinevee-reveal[data-reveal="visible"] {
+  opacity: 1;
+  transform: perspective(1000px) translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 440ms var(--ease-out-quint),
+    transform 520ms var(--ease-out-expo);
+}
+
+/* ---------- View Transitions (ClientRouter) ---------- */
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+html[data-motion="reduced"]::view-transition-group(*),
+html[data-motion="reduced"]::view-transition-old(*),
+html[data-motion="reduced"]::view-transition-new(*) {
+  animation-duration: 0.01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"])::view-transition-group(*),
+  html:not([data-motion="full"])::view-transition-old(*),
+  html:not([data-motion="full"])::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Stagger curto na atualização de cards filtrados / busca (teto < 180ms) */
+@keyframes cinevee-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.cinevee-card-stagger {
+  animation: cinevee-card-in var(--dur-slow) var(--ease-out-quint) both;
+}
+
+/* Variante full-width grid para tabs deslizantes (ex.: /buscar) */
+.cinevee-tab-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.cinevee-tab-mirror {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+  opacity: 0;
+  clip-path: inset(0 50% 0 0 round 0.75rem);
+  transition:
+    clip-path 240ms var(--ease-out-expo),
+    opacity var(--dur-fast) var(--ease-out-quint);
+}
+.cinevee-tab-track[data-pill-ready="true"] .cinevee-tab-mirror {
+  opacity: 1;
+}
+.cinevee-tab-track[data-pill-ready="true"] [role="tab"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+.cinevee-tab-track[data-pill-ready="true"] [role="tab"]:focus-visible {
+  position: relative;
+  z-index: 3;
+}
+.cinevee-tab-mirror-item {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  background-color: var(--color-primary);
+  color: var(--color-primary-content);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Campo de busca refinado */
+.cinevee-search-input {
+  transition:
+    border-color var(--dur-base) var(--ease-tactile),
+    box-shadow var(--dur-base) var(--ease-tactile),
+    background-color var(--dur-base) var(--ease-tactile);
+}
+.cinevee-search-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 22%, transparent);
+  outline: none;
+}
+
+/* Entrada coreografada leve para DetailsHero (/titulo/[type]/[id]) */
+@keyframes cinevee-details-backdrop {
+  from {
+    opacity: 0.55;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cinevee-details-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.cinevee-details-backdrop {
+  animation: cinevee-details-backdrop 640ms var(--ease-out-expo) both;
+}
+.cinevee-details-rise {
+  animation: cinevee-details-rise 460ms var(--ease-out-expo) both;
+}
+.cinevee-provider-chip {
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    border-color var(--dur-base) var(--ease-out-quint),
+    background-color var(--dur-base) var(--ease-out-quint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cinevee-provider-chip:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--color-primary) 42%, transparent);
+  }
+}
+.cinevee-provider-chip:active {
+  transform: scale(0.97);
+}
+
+/* Indicador deslizante de chips (técnica Emil Kowalski: cópia ativa com clip-path) */
+.cinevee-pill-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cinevee-pill-mirror {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0 round 9999px);
+  transition:
+    clip-path 240ms var(--ease-out-expo),
+    opacity var(--dur-fast) var(--ease-out-quint);
+}
+.cinevee-pill-track[data-pill-ready="true"] .cinevee-pill-mirror {
+  opacity: 1;
+}
+.cinevee-pill-track[data-pill-ready="true"] .cinevee-pill-btn {
+  background-color: var(--color-base-200);
+  border-color: var(--color-base-300);
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+}
+.cinevee-pill-track[data-pill-ready="true"] .cinevee-pill-btn:focus-visible {
+  position: relative;
+  z-index: 3;
+}
+.cinevee-pill-mirror-item {
+  display: inline-flex;
+  min-height: 3rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-primary-content);
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/* Seta direcional sutil em CTAs (hover só em pointer fino) */
+.cinevee-cta-arrow {
+  transition: transform var(--dur-base) var(--ease-out-expo);
+}
+.cinevee-cta-spark {
+  transition: transform var(--dur-base) var(--ease-out-expo);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cinevee-cta-btn:hover .cinevee-cta-arrow {
+    transform: translateX(3px);
+  }
+  .cinevee-cta-btn:hover .cinevee-cta-spark {
+    transform: rotate(22deg) scale(1.08);
   }
 }
 
@@ -693,18 +1025,58 @@ h6 {
   font-size: 1rem;
 }
 
+/* Redução de movimento: preferência manual (`data-motion="reduced"`)
+   OU preferência do sistema sem override explícito para `full`. */
+html[data-motion="reduced"] {
+  scroll-behavior: auto;
+}
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.01ms !important;
+}
+html[data-motion="reduced"] .cinevee-reveal[data-reveal="pending"] {
+  opacity: 1;
+  transform: none;
+}
+html[data-motion="reduced"] .cinevee-poster-sheen {
+  display: none !important;
+}
+html[data-motion="reduced"] .cinevee-card[data-tilting="true"] {
+  transform: none !important;
+}
+html[data-motion="reduced"] .cinevee-details-backdrop,
+html[data-motion="reduced"] .cinevee-details-rise,
+html[data-motion="reduced"] .cinevee-hero-lead,
+html[data-motion="reduced"] .cinevee-hero-support,
+html[data-motion="reduced"] .cinevee-rise {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  html {
+  html:not([data-motion="full"]) {
     scroll-behavior: auto;
   }
-  *,
-  *::before,
-  *::after {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-  .cinevee-aurora::before,
-  .cinevee-aurora::after {
+  html:not([data-motion="full"]) .cinevee-aurora::before,
+  html:not([data-motion="full"]) .cinevee-aurora::after {
     display: none;
+  }
+  html:not([data-motion="full"]) .cinevee-reveal[data-reveal="pending"] {
+    opacity: 1;
+    transform: none;
+  }
+  html:not([data-motion="full"]) .cinevee-poster-sheen {
+    display: none !important;
+  }
+  html:not([data-motion="full"]) .cinevee-card[data-tilting="true"] {
+    transform: none !important;
   }
 }

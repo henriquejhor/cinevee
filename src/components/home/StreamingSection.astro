@@ -21,7 +21,7 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
 ];
 ---
 
-<section aria-labelledby="novidades-streamings" class="mt-8">
+<section aria-labelledby="novidades-streamings" data-reveal-item class="mt-8">
   <div class="flex min-h-12 items-center justify-between gap-2">
     <h2 id="novidades-streamings" class="text-lg font-bold tracking-tight">
       Nos streamings
@@ -35,30 +35,39 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
     </a>
   </div>
 
-  <div
-    class="cinevee-chips"
-    role="group"
-    aria-label="Filtrar por streaming"
-    data-streaming-filters
-  >
-    {
-      filters.map((f, i) => (
-        <button
-          type="button"
-          data-filter={f.key}
-          data-label={f.label}
-          aria-pressed={i === 0 ? "true" : "false"}
-          class="flex min-h-12 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition-[transform,background-color,border-color,color] duration-200 active:scale-[0.97]"
-          class:list={
-            i === 0
-              ? "border-primary bg-primary text-primary-content"
-              : "border-base-300 bg-base-200 text-base-content/70"
-          }
-        >
-          {f.label}
-        </button>
-      ))
-    }
+  <div class="cinevee-chips">
+    <div
+      class="cinevee-pill-track"
+      role="group"
+      aria-label="Filtrar por streaming"
+      data-streaming-filters
+    >
+      {
+        filters.map((f, i) => (
+          <button
+            type="button"
+            data-filter={f.key}
+            data-label={f.label}
+            aria-pressed={i === 0 ? "true" : "false"}
+            class="cinevee-pill-btn flex min-h-12 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-[transform,background-color,border-color,color] duration-200 active:scale-[0.97]"
+            class:list={
+              i === 0
+                ? "border-primary bg-primary text-primary-content"
+                : "border-base-300 bg-base-200 text-base-content/70"
+            }
+          >
+            {f.label}
+          </button>
+        ))
+      }
+      <div class="cinevee-pill-mirror" data-pill-mirror aria-hidden="true">
+        {
+          filters.map((f) => (
+            <span class="cinevee-pill-mirror-item">{f.label}</span>
+          ))
+        }
+      </div>
+    </div>
   </div>
 
   <p role="status" data-streaming-status class="mt-3 min-h-5 text-xs text-base-content/60"></p>
@@ -80,10 +89,16 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
   <StreamingPosterTemplate />
 
   <script>
+    import { initSlidingPill } from "../../lib/motion/slidingPill";
+    import { isMotionReduced } from "../../lib/motion/preferences";
+    import { onPageCleanup } from "../../lib/motion/lifecycle";
+
     // Filtros reais via /api/streaming (o navegador nunca fala com o TMDB).
+    // - Indicador deslizante (pill) em clip-path (técnica Emil Kowalski).
     // - Cache em memória (Map): cada filtro é buscado no máximo 1x por sessão.
     // - AbortController + guarda de sequência: resposta antiga nunca
     //   sobrescreve a seleção nova.
+    // - Stagger curto (24ms por item, teto 6 cards < 160ms) na troca de lista.
     // - Durante o loading os cards atuais são mantidos (só com opacidade
     //   reduzida) — a seção nunca fica vazia de repente.
     interface StreamingItem {
@@ -96,35 +111,37 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
       hue: number;
     }
 
-    const group = document.querySelector("[data-streaming-filters]");
-    const rail = document.querySelector("[data-streaming-rail]") as HTMLElement;
-    const status = document.querySelector("[data-streaming-status]") as HTMLElement;
-    const cardTemplate = document.getElementById("streaming-card-template") as HTMLTemplateElement;
+    function mountStreamingSection(): void {
+      const group = document.querySelector("[data-streaming-filters]");
+      const rail = document.querySelector("[data-streaming-rail]") as HTMLElement;
+      const status = document.querySelector("[data-streaming-status]") as HTMLElement;
+      const cardTemplate = document.getElementById("streaming-card-template") as HTMLTemplateElement;
 
-    function isValidItem(item: unknown): item is StreamingItem {
-      if (typeof item !== "object" || item === null) return false;
-      const candidate = item as Record<string, unknown>;
-      return (
-        typeof candidate.id === "number" &&
-        (candidate.type === "movie" || candidate.type === "tv") &&
-        typeof candidate.title === "string" &&
-        (candidate.title as string).length > 0
-      );
-    }
-
-    if (
-      group instanceof HTMLElement &&
-      rail instanceof HTMLElement &&
-      status instanceof HTMLElement &&
-      cardTemplate instanceof HTMLTemplateElement
-    ) {
+      if (
+        !(group instanceof HTMLElement) ||
+        !(rail instanceof HTMLElement) ||
+        !(status instanceof HTMLElement) ||
+        !(cardTemplate instanceof HTMLTemplateElement) ||
+        group.hasAttribute("data-streaming-bound")
+      ) {
+        return;
+      }
+      group.setAttribute("data-streaming-bound", "");
       const buttons = [...group.querySelectorAll("button[data-filter]")];
       const active = ["border-primary", "bg-primary", "text-primary-content"];
       const idle = ["border-base-300", "bg-base-200", "text-base-content/70"];
+      const pill = initSlidingPill(group);
       const cache = new Map<string, StreamingItem[]>();
       let activeKey = "all";
       let requestSeq = 0;
       let aborter: AbortController | null = null;
+
+      onPageCleanup(() => {
+        if (aborter) {
+          aborter.abort();
+          aborter = null;
+        }
+      });
 
       function setActiveButton(current: HTMLButtonElement): void {
         for (const b of buttons) {
@@ -133,6 +150,7 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
           b.classList.remove(...(on ? idle : active));
           b.classList.add(...(on ? active : idle));
         }
+        pill?.update(current);
       }
 
       function renderMeta(meta: HTMLElement, item: StreamingItem): void {
@@ -200,7 +218,15 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
 
       function renderItems(items: StreamingItem[], key: string, label: string): void {
         while (rail.firstChild) rail.removeChild(rail.firstChild);
-        for (const item of items) rail.appendChild(buildCard(item));
+        items.forEach((item, index) => {
+          const node = buildCard(item) as DocumentFragment;
+          const wrapper = node.firstElementChild as HTMLElement | null;
+          if (wrapper && !isMotionReduced() && index < 6) {
+            wrapper.classList.add("cinevee-card-stagger");
+            wrapper.style.animationDelay = `${index * 24}ms`;
+          }
+          rail.appendChild(node);
+        });
         rail.scrollLeft = 0;
         status.textContent =
           items.length === 0
@@ -234,6 +260,7 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
         const mySeq = (requestSeq += 1);
 
         // Feedback discreto mantendo os cards atuais visíveis.
+        rail.style.transition = "opacity 150ms var(--ease-out-quint)";
         rail.style.opacity = "0.45";
         status.textContent = `Carregando ${label}...`;
 
@@ -272,5 +299,18 @@ const filters: { key: StreamingProvider | "all"; label: string }[] = [
         );
       });
     }
+
+    function isValidItem(item: unknown): item is StreamingItem {
+      if (typeof item !== "object" || item === null) return false;
+      const candidate = item as Record<string, unknown>;
+      return (
+        typeof candidate.id === "number" &&
+        (candidate.type === "movie" || candidate.type === "tv") &&
+        typeof candidate.title === "string" &&
+        (candidate.title as string).length > 0
+      );
+    }
+
+    document.addEventListener("astro:page-load", mountStreamingSection);
   </script>
 </section>

@@ -91,8 +91,8 @@ check(
   callback.includes("if (!code)") && callback.includes("/entrar?error=oauth"),
 );
 check(
-  "callback aplica sanitizeNext no next (ausente → /)",
-  callback.includes("sanitizeNext") && callback.includes('rawNext ? sanitizeNext(rawNext) : "/"'),
+  "callback aplica sanitizeNext no next (ausente → /catalogo)",
+  callback.includes("sanitizeNext") && callback.includes('rawNext ? sanitizeNext(rawNext) : "/catalogo"'),
 );
 check(
   "páginas exibem erro genérico ?error=oauth",

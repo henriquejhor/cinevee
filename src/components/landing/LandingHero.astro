@@ -1,0 +1,432 @@
+---
+import AuroraGlow from "../home/AuroraGlow.astro";
+import LandingCtas from "./LandingCtas.astro";
+import type { ContentItem } from "../../types/content";
+
+interface Props {
+  /** Pôsteres reais (TMDB) para a composição da dobra. */
+  posters: ContentItem[];
+}
+
+const { posters } = Astro.props;
+
+interface Slot {
+  item: ContentItem;
+  cls: string;
+  delay: number;
+  baseRotate: number;
+  baseRotateY: number;
+  baseScale: number;
+  spreadDir: number;
+  depth: number;
+  priority: boolean;
+}
+
+const [featured, left, right, outerL, outerR] = [
+  posters[0],
+  posters[1],
+  posters[2],
+  posters[3],
+  posters[4],
+];
+
+const slots: Slot[] = [
+  ...(outerL
+    ? [{
+        item: outerL,
+        cls: "hidden z-0 sm:block sm:-ml-5 w-[116px]",
+        delay: 250,
+        baseRotate: -10,
+        baseRotateY: 16,
+        baseScale: 0.88,
+        spreadDir: -2,
+        depth: 0.5,
+        priority: false,
+      }]
+    : []),
+  ...(left
+    ? [{
+        item: left,
+        cls: "z-10 -ml-4 sm:-ml-5 w-[96px] sm:w-[126px]",
+        delay: 155,
+        baseRotate: -5.5,
+        baseRotateY: 9,
+        baseScale: 0.95,
+        spreadDir: -1,
+        depth: 0.78,
+        priority: false,
+      }]
+    : []),
+  ...(featured
+    ? [{
+        item: featured,
+        cls: "z-20 -ml-4 sm:-ml-5 w-[134px] sm:w-[168px]",
+        delay: 75,
+        baseRotate: 0,
+        baseRotateY: 0,
+        baseScale: 1.02,
+        spreadDir: 0,
+        depth: 1,
+        priority: true,
+      }]
+    : []),
+  ...(right
+    ? [{
+        item: right,
+        cls: "z-10 -ml-4 sm:-ml-5 w-[96px] sm:w-[126px]",
+        delay: 155,
+        baseRotate: 5.5,
+        baseRotateY: -9,
+        baseScale: 0.95,
+        spreadDir: 1,
+        depth: 0.78,
+        priority: false,
+      }]
+    : []),
+  ...(outerR
+    ? [{
+        item: outerR,
+        cls: "hidden z-0 sm:block sm:-ml-5 w-[116px]",
+        delay: 250,
+        baseRotate: 10,
+        baseRotateY: -16,
+        baseScale: 0.88,
+        spreadDir: 2,
+        depth: 0.5,
+        priority: false,
+      }]
+    : []),
+];
+---
+
+<section
+  data-landing-hero
+  class="relative z-10 isolate overflow-x-clip pb-14 pt-10 text-center sm:pt-14"
+  aria-labelledby="landing-title"
+>
+  <AuroraGlow />
+  <div data-hero-copy class="mx-auto w-full max-w-3xl px-4 sm:px-6">
+    <h1
+      id="landing-title"
+      class="cinevee-hero-lead text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl"
+    >
+      Não procure o que assistir. Descubra.
+    </h1>
+    <p
+      class="cinevee-hero-support mx-auto mt-4 max-w-[46ch] text-pretty text-base text-base-content/70 sm:text-lg"
+      style="animation-delay: 70ms"
+    >
+      O CineVee aprende com o seu gosto e devolve poucas escolhas certas — com o
+      porquê de cada uma. Nada de listas infinitas para rolar.
+    </p>
+
+    <div class="cinevee-hero-support mt-7" style="animation-delay: 130ms">
+      <LandingCtas />
+    </div>
+  </div>
+
+  {
+    slots.length > 0 && (
+      <div
+        data-hero-fan
+        class="mt-10 flex items-center justify-center px-4"
+        style="perspective: 980px;"
+      >
+        {slots.map((slot) => (
+          <div
+            class:list={["cinevee-rise", slot.cls]}
+            style={`animation-delay: ${slot.delay}ms`}
+          >
+            <div
+              data-fan-layer
+              data-depth={slot.depth}
+              data-base-rotate={slot.baseRotate}
+              data-base-rotate-y={slot.baseRotateY}
+              data-base-scale={slot.baseScale}
+              data-spread={slot.spreadDir}
+              style={`transform: perspective(980px) rotate(${slot.baseRotate}deg) rotateY(${slot.baseRotateY}deg) scale(${slot.baseScale});`}
+            >
+              <a
+                href={`/titulo/${slot.item.type}/${slot.item.id}`}
+                class="cinevee-card block rounded-xl shadow-[0_22px_42px_-20px_rgb(0_0_0/0.68)] focus-visible:outline-2"
+                aria-label={`Ver detalhes de ${slot.item.title}`}
+              >
+                <div class="cinevee-poster" style={`--ph: ${slot.item.hue}`}>
+                  <svg
+                    aria-hidden="true"
+                    class="absolute inset-0 m-auto h-10 w-10 text-white/25"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M12 2.5 14.3 9l6.7.1-5.4 4 2 6.5-5.6-3.9-5.6 3.9 2-6.5-5.4-4 6.7-.1L12 2.5Z" />
+                  </svg>
+                  <img
+                    src={slot.item.posterUrl}
+                    alt={`Pôster de ${slot.item.title}`}
+                    width="500"
+                    height="750"
+                    loading={slot.priority ? "eager" : "lazy"}
+                    fetchpriority={slot.priority ? "high" : undefined}
+                    class="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <span class="cinevee-poster-sheen" aria-hidden="true" />
+                </div>
+              </a>
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+</section>
+
+<script>
+  import { isMotionReduced, onMotionChange } from "../../lib/motion/preferences";
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountLandingHero(): void {
+    const hero = document.querySelector<HTMLElement>("[data-landing-hero]");
+    if (!hero || hero.hasAttribute("data-hero-bound")) return;
+    hero.setAttribute("data-hero-bound", "");
+
+    const copy = hero.querySelector<HTMLElement>("[data-hero-copy]");
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const layers = [...hero.querySelectorAll<HTMLElement>("[data-fan-layer]")].map((el) => ({
+      el,
+      depth: Number(el.dataset.depth ?? "0.7"),
+      baseRotate: Number(el.dataset.baseRotate ?? "0"),
+      baseRotateY: Number(el.dataset.baseRotateY ?? "0"),
+      baseScale: Number(el.dataset.baseScale ?? "1"),
+      spread: Number(el.dataset.spread ?? "0"),
+    }));
+
+    let targetX = 0;
+    let targetY = 0;
+    let curX = 0;
+    let curY = 0;
+    let targetScroll = 0;
+    let curScroll = 0;
+    let rafId = 0;
+    let inView = true;
+
+    function resetAll(): void {
+      if (copy) {
+        copy.style.transform = "";
+        copy.style.opacity = "";
+      }
+      for (const layer of layers) {
+        layer.el.style.transform = `perspective(980px) rotate(${layer.baseRotate}deg) rotateY(${layer.baseRotateY}deg) scale(${layer.baseScale})`;
+      }
+    }
+
+    function computeScroll(): void {
+      if (!hero) return;
+      const rect = hero.getBoundingClientRect();
+      const range = Math.max(260, rect.height * 0.85);
+      targetScroll = Math.max(0, Math.min(1, -rect.top / range));
+    }
+
+    function apply(x: number, y: number, s: number): void {
+      const mobile = window.innerWidth < 640;
+
+      // Texto recua suavemente conforme o scroll avança (mobile + desktop).
+      if (copy) {
+        const cy = -s * 36;
+        const cScale = 1 - s * 0.06;
+        copy.style.transform = `perspective(980px) translate3d(0, ${cy.toFixed(1)}px, 0) scale(${cScale.toFixed(3)})`;
+        copy.style.opacity = (1 - s * 0.42).toFixed(3);
+      }
+
+      // Expansão 3D visível no mobile e no desktop:
+      // laterais abrem + giram rotateY(±22deg), central cresce brevemente antes de acompanhar.
+      const spreadUnit = mobile ? 28 : 42;
+      for (const layer of layers) {
+        const px = x * 22 * layer.depth;
+        const py = y * 12 * layer.depth;
+        const spreadX = layer.spread * s * spreadUnit;
+        const liftY =
+          layer.spread === 0
+            ? -s * 32
+            : -s * (mobile ? 10 : 18) * layer.depth;
+        const rz = layer.baseRotate + layer.spread * s * 6.5 + x * 1.6 * layer.depth;
+        const ryDir = layer.spread === 0 ? 0 : Math.sign(layer.spread) * -1;
+        const ry = layer.baseRotateY + ryDir * s * 14 + x * 9 * layer.depth;
+        const rx = -y * 6 * layer.depth + s * (layer.spread === 0 ? 2 : 7);
+        const centerBoost = Math.sin(s * Math.PI) * 0.1;
+        const sc =
+          layer.spread === 0
+            ? layer.baseScale + centerBoost - s * 0.03
+            : layer.baseScale - s * 0.06;
+
+        layer.el.style.transform =
+          `perspective(980px) translate3d(${(px + spreadX).toFixed(2)}px, ${(py + liftY).toFixed(2)}px, 0) ` +
+          `rotate(${rz.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+      }
+    }
+
+    function tick(): void {
+      rafId = 0;
+      if (!inView || document.visibilityState === "hidden" || isMotionReduced()) return;
+      curX += (targetX - curX) * 0.1;
+      curY += (targetY - curY) * 0.1;
+      curScroll += (targetScroll - curScroll) * 0.16;
+      apply(curX, curY, curScroll);
+      if (
+        Math.abs(targetX - curX) > 0.002 ||
+        Math.abs(targetY - curY) > 0.002 ||
+        Math.abs(targetScroll - curScroll) > 0.0015
+      ) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function schedule(): void {
+      if (isMotionReduced()) {
+        resetAll();
+        return;
+      }
+      if (!rafId && inView && document.visibilityState === "visible") {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || !finePointer.matches || isMotionReduced()) return;
+      const rect = hero.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      targetX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+      targetY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+      schedule();
+    };
+
+    const onPointerLeave = () => {
+      targetX = 0;
+      targetY = 0;
+      schedule();
+    };
+
+    const onScroll = () => {
+      computeScroll();
+      schedule();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (document.visibilityState === "visible" && inView) {
+        schedule();
+      }
+    };
+
+    hero.addEventListener("pointermove", onPointerMove, { passive: true });
+    hero.addEventListener("pointerleave", onPointerLeave);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          inView = entries.some((e) => e.isIntersecting);
+          if (!inView && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          } else if (inView) {
+            computeScroll();
+            schedule();
+          }
+        },
+        { threshold: 0 },
+      );
+      observer.observe(hero);
+    }
+
+    const offMotion = onMotionChange((reduced) => {
+      if (reduced) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetAll();
+      } else {
+        computeScroll();
+        schedule();
+      }
+    });
+
+    onPageCleanup(() => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      hero.removeEventListener("pointermove", onPointerMove);
+      hero.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("visibilitychange", onVisibility);
+      observer?.disconnect();
+      offMotion();
+    });
+
+    computeScroll();
+    curScroll = targetScroll;
+    if (!isMotionReduced() && curScroll > 0) apply(0, 0, curScroll);
+  }
+
+  document.addEventListener("astro:page-load", mountLandingHero);
+</script>
+
+<style>
+  .cinevee-hero-lead {
+    animation: cinevee-lead-in 0.56s var(--ease-out-expo) both;
+  }
+  .cinevee-hero-support {
+    animation: cinevee-support-in 0.48s var(--ease-out-expo) both;
+  }
+  .cinevee-rise {
+    animation: cinevee-rise 0.58s var(--ease-out-expo) both;
+  }
+
+  @keyframes cinevee-lead-in {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes cinevee-support-in {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes cinevee-rise {
+    from {
+      opacity: 0;
+      translate: 0 24px;
+      scale: 0.94;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(html:not([data-motion="full"])) .cinevee-hero-lead,
+    :global(html:not([data-motion="full"])) .cinevee-hero-support,
+    :global(html:not([data-motion="full"])) .cinevee-rise {
+      animation: none;
+    }
+  }
+</style>

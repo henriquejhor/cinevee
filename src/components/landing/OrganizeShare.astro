@@ -1,0 +1,283 @@
+---
+import type { ContentItem } from "../../types/content";
+
+interface Props {
+  /** Até 2 títulos reais do TMDB para os cards táteis demonstrativos. */
+  items?: ContentItem[];
+}
+
+const { items = [] } = Astro.props;
+const listSample = items[0];
+const rateSample = items[1] ?? items[0];
+---
+
+<section
+  aria-labelledby="organize-title"
+  data-reveal-item
+  data-reveal-variant="depth"
+  class="mt-16"
+>
+  <h2
+    id="organize-title"
+    class="text-balance text-2xl font-extrabold tracking-tight sm:text-3xl"
+  >
+    Organize e compartilhe
+  </h2>
+  <p class="mt-2 max-w-[60ch] text-pretty text-base text-base-content/70">
+    Descobrir é melhor quando você não perde o fio — nem sozinho.
+  </p>
+
+  <ul class="mt-7 grid gap-6 border-t border-base-300/60 pt-7 lg:grid-cols-2 lg:gap-8">
+    <!-- Linha 1: Lista pessoal + mini-interação demonstrativa de favoritar -->
+    <li class="flex flex-col justify-between gap-5 rounded-3xl border border-base-300/60 bg-base-200/35 p-5 sm:p-6">
+      <div class="flex gap-4">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M6 4h12v17l-6-4-6 4z" />
+          </svg>
+        </span>
+        <div>
+          <h3 class="font-display text-lg font-bold leading-snug">Sua lista, sempre à mão</h3>
+          <p class="mt-1 text-sm leading-6 text-base-content/70">
+            Salve o que quer assistir e retome de onde parou — no celular ou no desktop.
+          </p>
+        </div>
+      </div>
+
+      {
+        listSample && listSample.posterUrl && (
+          <div class="cinevee-demo-card flex items-center gap-3.5 rounded-2xl border border-base-300/60 bg-base-100/75 p-3">
+            <a
+              href={`/titulo/${listSample.type}/${listSample.id}`}
+              class="cinevee-card block w-14 shrink-0 overflow-hidden rounded-lg focus-visible:outline-2"
+              aria-label={`Ver detalhes de ${listSample.title}`}
+            >
+              <div class="cinevee-poster" style={`--ph: ${listSample.hue}`}>
+                <img
+                  src={listSample.posterUrl}
+                  alt={`Pôster de ${listSample.title}`}
+                  width="500"
+                  height="750"
+                  loading="lazy"
+                  class="absolute inset-0 h-full w-full object-cover"
+                />
+                <span class="cinevee-poster-sheen" aria-hidden="true" />
+              </div>
+            </a>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-semibold">{listSample.title}</p>
+              <p class="mt-0.5 text-xs text-base-content/60">
+                {listSample.type === "movie" ? "Filme" : "Série"}
+                {listSample.year ? ` · ${listSample.year}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-demo-bookmark
+              aria-pressed="false"
+              aria-label={`Testar salvar ${listSample.title} na lista`}
+              class="btn min-h-12 shrink-0 gap-1.5 rounded-full border-base-300 bg-base-200 px-3.5 text-xs font-semibold text-base-content hover:border-primary/50"
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                data-bookmark-icon
+                class="transition-transform duration-200"
+              >
+                <path d="M6 4h12v17l-6-4-6 4z" />
+              </svg>
+              <span data-bookmark-label>Salvar</span>
+            </button>
+          </div>
+        )
+      }
+    </li>
+
+    <!-- Linha 2: Feed social + mini-interação demonstrativa de estrelas 1–5 -->
+    <li class="flex flex-col justify-between gap-5 rounded-3xl border border-base-300/60 bg-base-200/35 p-5 sm:p-6">
+      <div class="flex gap-4">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" />
+            <path d="M16 5.2a3.5 3.5 0 0 1 0 6.6" />
+            <path d="M17.5 15.2c2.1.6 3.6 2.2 4 4.8" />
+          </svg>
+        </span>
+        <div>
+          <h3 class="font-display text-lg font-bold leading-snug">Acompanhe quem você segue</h3>
+          <p class="mt-1 text-sm leading-6 text-base-content/70">
+            Notas e recomendações de quem você confia chegam em um feed só seu.
+          </p>
+        </div>
+      </div>
+
+      {
+        rateSample && rateSample.posterUrl && (
+          <div class="cinevee-demo-card flex flex-col gap-2.5 rounded-2xl border border-base-300/60 bg-base-100/75 p-3">
+            <div class="flex items-center gap-3.5">
+              <a
+                href={`/titulo/${rateSample.type}/${rateSample.id}`}
+                class="cinevee-card block w-12 shrink-0 overflow-hidden rounded-lg focus-visible:outline-2"
+                aria-label={`Ver detalhes de ${rateSample.title}`}
+              >
+                <div class="cinevee-poster" style={`--ph: ${rateSample.hue}`}>
+                  <img
+                    src={rateSample.posterUrl}
+                    alt={`Pôster de ${rateSample.title}`}
+                    width="500"
+                    height="750"
+                    loading="lazy"
+                    class="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <span class="cinevee-poster-sheen" aria-hidden="true" />
+                </div>
+              </a>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-semibold">{rateSample.title}</p>
+                <p
+                  data-demo-rate-label
+                  aria-live="polite"
+                  class="mt-0.5 text-xs text-base-content/60"
+                >
+                  Experimente dar uma nota
+                </p>
+              </div>
+            </div>
+            <div
+              class="flex items-center justify-between sm:justify-start sm:gap-1"
+              role="group"
+              aria-label={`Avaliação demonstrativa para ${rateSample.title}`}
+              data-demo-stars
+            >
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  type="button"
+                  data-star-value={value}
+                  aria-pressed="false"
+                  aria-label={`${value} ${value === 1 ? "estrela" : "estrelas"}`}
+                  class="demo-star-btn inline-flex h-12 min-w-12 cursor-pointer items-center justify-center rounded-xl text-base-content/35 transition-[transform,color] duration-150 active:scale-[0.88]"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path d="M12 2.5 14.3 9l6.7.1-5.4 4 2 6.5-5.6-3.9-5.6 3.9 2-6.5-5.4-4 6.7-.1L12 2.5Z" />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      }
+    </li>
+  </ul>
+</section>
+
+<script>
+  import { isMotionReduced } from "../../lib/motion/preferences";
+
+  function mountOrganizeDemos(): void {
+    // Mini-interações demonstrativas (client-only, zero chamadas de API).
+    const bookmarkBtn = document.querySelector<HTMLButtonElement>("[data-demo-bookmark]");
+    if (bookmarkBtn && !bookmarkBtn.hasAttribute("data-demo-bound")) {
+      bookmarkBtn.setAttribute("data-demo-bound", "");
+      const icon = bookmarkBtn.querySelector<SVGElement>("[data-bookmark-icon]");
+      const label = bookmarkBtn.querySelector<HTMLElement>("[data-bookmark-label]");
+
+      bookmarkBtn.addEventListener("click", () => {
+        const next = bookmarkBtn.getAttribute("aria-pressed") !== "true";
+        bookmarkBtn.setAttribute("aria-pressed", String(next));
+        bookmarkBtn.classList.toggle("border-primary", next);
+        bookmarkBtn.classList.toggle("bg-primary/15", next);
+        bookmarkBtn.classList.toggle("text-primary", next);
+        if (label) label.textContent = next ? "Salvo" : "Salvar";
+        if (icon) {
+          icon.setAttribute("fill", next ? "currentColor" : "none");
+          if (!isMotionReduced()) {
+            icon.style.transform = next ? "scale(1.18)" : "scale(1)";
+            window.setTimeout(() => {
+              icon.style.transform = "scale(1)";
+            }, 180);
+          }
+        }
+      });
+    }
+
+    const starsGroup = document.querySelector<HTMLElement>("[data-demo-stars]");
+    if (starsGroup && !starsGroup.hasAttribute("data-demo-bound")) {
+      starsGroup.setAttribute("data-demo-bound", "");
+      const buttons = [...starsGroup.querySelectorAll<HTMLButtonElement>("[data-star-value]")];
+      const label = document.querySelector<HTMLElement>("[data-demo-rate-label]");
+
+      starsGroup.addEventListener("click", (event) => {
+        const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-star-value]");
+        if (!btn) return;
+        const score = Number(btn.dataset.starValue ?? "0");
+        buttons.forEach((b, idx) => {
+          const val = Number(b.dataset.starValue ?? "0");
+          const on = val <= score;
+          b.setAttribute("aria-pressed", String(val === score));
+          b.classList.toggle("text-warning", on);
+          b.classList.toggle("text-base-content/35", !on);
+          if (on && !isMotionReduced()) {
+            b.style.transitionDelay = `${idx * 22}ms`;
+            b.style.transform = "scale(1.18)";
+            window.setTimeout(() => {
+              b.style.transform = "scale(1)";
+              b.style.transitionDelay = "";
+            }, 180 + idx * 22);
+          }
+        });
+        if (label) label.textContent = `Sua nota: ${score} de 5 · pronta para compartilhar`;
+      });
+    }
+  }
+
+  document.addEventListener("astro:page-load", mountOrganizeDemos);
+</script>
+
+<style>
+  @media (hover: hover) and (pointer: fine) {
+    .cinevee-demo-card {
+      transition: border-color var(--dur-base) var(--ease-out-quint);
+    }
+    .cinevee-demo-card:hover {
+      border-color: color-mix(in oklab, var(--color-primary) 38%, transparent);
+    }
+    .demo-star-btn:hover {
+      color: var(--color-warning);
+      transform: scale(1.1);
+    }
+  }
+</style>
