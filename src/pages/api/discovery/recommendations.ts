@@ -19,6 +19,7 @@ import {
   parseRefinement,
   parseSeenIds,
   isCompleteAnswers,
+  sanitizeFreeText,
 } from "../../../lib/discovery/state";
 import type { RecommendationRefinement } from "../../../types/discovery";
 import { rankRecommendations } from "../../../lib/ai/provider";
@@ -39,6 +40,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const answers = parseAnswers(raw);
   if (!answers || !isCompleteAnswers(answers)) {
     return Response.json({ error: "Respostas inválidas." }, { status: 400 });
+  }
+  if (typeof raw === "object" && raw !== null && "freeText" in raw) {
+    const clean = sanitizeFreeText((raw as Record<string, unknown>).freeText);
+    if (clean) answers.freeText = clean;
+    else delete answers.freeText;
   }
 
   // excludeIds opcional: títulos já apresentados (reroll/variedade).

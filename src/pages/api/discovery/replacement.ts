@@ -21,6 +21,7 @@ import {
   parseAnswers,
   parseRefinement,
   parseSeenIds,
+  sanitizeFreeText,
 } from "../../../lib/discovery/state";
 import { rankRecommendations } from "../../../lib/ai/provider";
 import { perf } from "../../../lib/perf";
@@ -45,6 +46,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const answers = parseAnswers(body.answers);
   if (!answers || !isCompleteAnswers(answers)) {
     return Response.json({ error: INVALID }, { status: 400 });
+  }
+  if ("freeText" in body) {
+    const clean = sanitizeFreeText(body.freeText);
+    if (clean) answers.freeText = clean;
+    else delete answers.freeText;
   }
   const refinement = parseRefinement(body.refinement ?? null);
   if (refinement === undefined) {

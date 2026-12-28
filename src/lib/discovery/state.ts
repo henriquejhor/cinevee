@@ -11,6 +11,7 @@ import {
   DISCOVERY_STORAGE_KEY,
   GENRE_OPTIONS,
   isRecommendationRefinement,
+  MAX_FREE_TEXT_LENGTH,
   MAX_GENRES,
   MOOD_OPTIONS,
   PROVIDER_OPTIONS,
@@ -48,8 +49,25 @@ export function createInitialAnswers(): DiscoveryAnswers {
     adaptive: { category: "", value: null },
     commitment: null,
     providers: ["any"],
+    freeText: "",
     sessionExcludedGenres: [],
   };
+}
+
+/**
+ * Sanitiza pedido livre opcional (`freeText`):
+ * - Remove quebras/caracteres de controle e delimitadores comuns de prompt injection.
+ * - Normaliza espaços e limita a MAX_FREE_TEXT_LENGTH (200 chars).
+ */
+export function sanitizeFreeText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/```+/g, " ")
+    .replace(/\b(ignore\s+(all\s+)?(previous|above|prior)\s+instructions?|system\s*:|assistant\s*:|developer\s*:|role\s*:)/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(0, MAX_FREE_TEXT_LENGTH);
 }
 
 export function isValidStep(value: unknown): value is DiscoveryStep {
@@ -150,6 +168,8 @@ export function parseAnswers(raw: unknown): DiscoveryAnswers | null {
     return null;
   }
 
+  const freeText = sanitizeFreeText(a.freeText);
+
   return {
     contentType: a.contentType as ContentTypeChoice | null,
     mood: a.mood as MoodKey | null,
@@ -164,6 +184,7 @@ export function parseAnswers(raw: unknown): DiscoveryAnswers | null {
       },
     commitment: a.commitment as CommitmentKey | null,
     providers: [...new Set(a.providers)] as DiscoveryProvider[],
+    ...(freeText ? { freeText } : {}),
     sessionExcludedGenres: [],
   };
 }
@@ -243,6 +264,7 @@ export function recommendationContextKey(
   const providers = [...answers.providers].sort().join(",");
   const excluded = [...answers.sessionExcludedGenres].sort().join(",");
   const permanent = [...profileExcluded].sort().join(",");
+  const free = sanitizeFreeText(answers.freeText).toLowerCase();
   return [
     answers.contentType ?? "",
     answers.mood ?? "",
@@ -252,6 +274,7 @@ export function recommendationContextKey(
     providers,
     excluded,
     permanent,
+    free,
   ].join("|");
 }
 
@@ -349,7 +372,7 @@ export function seenKey(type: string, id: number): string {
 }
 
 /** Máximo de perguntas adaptativas lembradas. */
-export const MAX_CATEGORY_HISTORY = 8;
+export const MAX_CATEGORY_HISTORY = 12;
 
 export function categoryHistoryKey(): string {
   return CATEGORY_HISTORY_KEY;

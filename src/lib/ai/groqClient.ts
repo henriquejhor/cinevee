@@ -83,8 +83,8 @@ export async function groqChatJson(options: GroqJsonOptions): Promise<string> {
         }),
       });
       if (!response.ok) {
-        // Corpo só para classificar o erro (código Groq + espera sugerida).
-        // Nunca contém segredos.
+        // Corpo só para classificar o erro (código Groq + trecho sanitizado + espera).
+        // Nunca contém segredos: redige padrões conhecidos de chaves/tokens.
         let suffix = "";
         try {
           const errBody: unknown = JSON.parse(await response.text());
@@ -93,6 +93,14 @@ export async function groqChatJson(options: GroqJsonOptions): Promise<string> {
           if (err && typeof err.message === "string") {
             const wait = err.message.match(/try again in ([\d.]+)s/i);
             if (wait) suffix += ` retry_after=${wait[1]}`;
+            const safeExcerpt = err.message
+              .replace(/gsk_[A-Za-z0-9_-]+/g, "[REDACTED]")
+              .replace(/AIza[A-Za-z0-9_-]+/g, "[REDACTED]")
+              .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 140);
+            if (safeExcerpt) suffix += ` msg="${safeExcerpt}"`;
           }
         } catch {
           // Corpo não-JSON: mantém só o status.

@@ -26,6 +26,7 @@ import type { TmdbListResponse, TmdbMovie, TmdbTv } from "../tmdb/types";
 import type { DiscoveryAnswers, GenreKey } from "../../types/discovery";
 import type { RecommendationRefinement } from "../../types/discovery";
 import { genreIdsFor, genreNamesFor } from "./genres";
+import { extractFreeTextSignals } from "./freeText";
 import { watchedKey } from "../personalization/taste";
 
 /** Candidatos enviados ao ranking (máximo ~30). */
@@ -78,6 +79,8 @@ export interface RecommendationCandidate {
   popularity?: number;
   posterUrl?: string;
   backdropUrl?: string;
+  /** True quando veio do pool enriquecido especificamente pelo `freeText`. */
+  matchesFreeText?: boolean;
 }
 
 interface DiscoverParams {
@@ -90,7 +93,10 @@ interface DiscoverParams {
   "with_runtime.gte"?: number;
   "with_runtime.lte"?: number;
   "primary_release_date.gte"?: string;
+  "primary_release_date.lte"?: string;
   "first_air_date.gte"?: string;
+  "first_air_date.lte"?: string;
+  with_keywords?: string;
   "vote_count.gte"?: number;
   "vote_average.gte"?: number;
   include_adult: boolean;
@@ -291,6 +297,38 @@ async function discoverTv(
  *
  * Lança erro em falha TMDB — o endpoint traduz em 502 amigável.
  */
+const keywordIdCache = new Map<string, number[]>();
+
+async function resolveTmdbKeywordIds(queries: string[]): Promise<number[]> {
+  if (queries.length === 0) return [];
+  const resolved = new Set<number>();
+  await Promise.all(
+    queries.slice(0, 3).map(async (q) => {
+      const key = q.toLowerCase().trim();
+      const cached = keywordIdCache.get(key);
+      if (cached) {
+        for (const id of cached) resolved.add(id);
+        return;
+      }
+      try {
+        const data = await tmdbFetch<{ results?: { id?: number; name?: string }[] }>(
+          "/search/keyword",
+          { params: { query: key, page: 1 } },
+        );
+        const ids = (data.results ?? [])
+          .filter((item) => typeof item.id === "number" && item.id > 0)
+          .slice(0, 2)
+          .map((item) => item.id as number);
+        keywordIdCache.set(key, ids);
+        for (const id of ids) resolved.add(id);
+      } catch {
+        // Keyword enrichment é best-effort — nunca derruba o pool.
+      }
+    }),
+  );
+  return [...resolved];
+}
+
 export async function buildCandidates(
   answers: DiscoveryAnswers,
   opts: CandidatePoolOptions = {},
@@ -302,12 +340,109 @@ export async function buildCandidates(
   // refinamentos/reroll nunca veem candidato proibido.
   const effectiveExcluded: GenreKey[] =
     opts.effectiveExcludedGenres ?? answers.sessionExcludedGenres;
+  const excludedSet = new Set(effectiveExcluded);
   const watchedKeys = new Set(opts.watchedExcludeIds ?? []);
+  const freeSignals = extractFreeTextSignals(answers.freeText, currentYear);
+  const safeHintGenres = freeSignals.hintGenres.filter((g) => !excludedSet.has(g));
+  const hasFreeText = !!(answers.freeText && answers.freeText.trim().length > 0);
+  const poolCap = hasFreeText ? 26 : CANDIDATE_POOL_SIZE;
+
+  const fetchFreeTextPool = async (): Promise<RecommendationCandidate[]> => {
+    if (!hasFreeText || (freeSignals.keywordQueries.length === 0 && safeHintGenres.length === 0)) {
+      return [];
+    }
+    const wantsMovie = answers.contentType !== "tv";
+    const wantsTv = answers.contentType !== "movie";
+
+    let watchProviders: string | undefined;
+    if (!answers.providers.includes("any")) {
+      const ids = await getStreamingProviderIds();
+      const resolved = answers.providers
+        .filter((p) => p !== "any")
+        .map((p) => ids[p as keyof typeof ids])
+        .filter((id): id is number => typeof id === "number");
+      if (resolved.length > 0) watchProviders = resolved.join("|");
+    }
+    const watchParams = watchProviders
+      ? {
+          watch_region: TMDB_WATCH_REGION,
+          with_watch_monetization_types: "flatrate",
+          with_watch_providers: watchProviders,
+        }
+      : {};
+    const excludedMovieIds = genreIdsFor(effectiveExcluded, "movie");
+    const excludedTvIds = genreIdsFor(effectiveExcluded, "tv");
+    const keywordIds = await resolveTmdbKeywordIds(freeSignals.keywordQueries);
+
+    const common: Pick<DiscoverParams, "language" | "include_adult" | "sort_by" | "vote_count.gte" | "vote_average.gte"> = {
+      language: "pt-BR",
+      include_adult: false,
+      sort_by: freeSignals.preferAcclaimed ? "vote_average.desc" : "popularity.desc",
+      "vote_count.gte": freeSignals.preferAcclaimed ? 300 : 80,
+      ...(freeSignals.preferAcclaimed ? { "vote_average.gte": 6.8 } : {}),
+    };
+
+    const [movies, series] = await Promise.all([
+      (async (): Promise<RecommendationCandidate[]> => {
+        if (!wantsMovie) return [];
+        const hintIds = genreIdsFor(safeHintGenres, "movie");
+        const params: DiscoverParams = {
+          ...common,
+          ...watchParams,
+          ...(keywordIds.length > 0
+            ? { with_keywords: keywordIds.join("|") }
+            : hintIds.length > 0
+              ? { with_genres: hintIds.join("|") }
+              : {}),
+          ...(excludedMovieIds.length > 0 ? { without_genres: [...new Set(excludedMovieIds)].join(",") } : {}),
+          ...(freeSignals.maxRuntimeMinutes !== undefined ? { "with_runtime.lte": freeSignals.maxRuntimeMinutes } : {}),
+          ...(freeSignals.dateGte ? { "primary_release_date.gte": freeSignals.dateGte } : {}),
+          ...(freeSignals.dateLte ? { "primary_release_date.lte": freeSignals.dateLte } : {}),
+          page: 1,
+        };
+        try {
+          return (await discoverMovies(params, 1, 1)).slice(0, 14);
+        } catch {
+          return [];
+        }
+      })(),
+      (async (): Promise<RecommendationCandidate[]> => {
+        if (!wantsTv) return [];
+        const hintIds = genreIdsFor(safeHintGenres, "tv");
+        const params: DiscoverParams = {
+          ...common,
+          ...watchParams,
+          ...(keywordIds.length > 0
+            ? { with_keywords: keywordIds.join("|") }
+            : hintIds.length > 0
+              ? { with_genres: hintIds.join("|") }
+              : {}),
+          ...(excludedTvIds.length > 0 ? { without_genres: [...new Set(excludedTvIds)].join(",") } : {}),
+          ...(freeSignals.dateGte ? { "first_air_date.gte": freeSignals.dateGte } : {}),
+          ...(freeSignals.dateLte ? { "first_air_date.lte": freeSignals.dateLte } : {}),
+          page: 1,
+        };
+        try {
+          return (await discoverTv(params, 1, 1)).slice(0, 12);
+        } catch {
+          return [];
+        }
+      })(),
+    ]);
+
+    const merged = dedupe([...movies, ...series])
+      .filter(
+        (c) => (c.year === undefined || c.year <= currentYear) && !hasExcludedGenre(c, effectiveExcluded),
+      )
+      .map((c) => ({ ...c, matchesFreeText: true }));
+    return merged.slice(0, 16);
+  };
 
   const fetchPool = async (
     withRefinementFilters: boolean,
     startPage = 1,
     pageCountOverride?: number,
+    withFreeTextFilters = true,
   ): Promise<RecommendationCandidate[]> => {
     const wantsMovie = answers.contentType !== "tv";
     const wantsTv = answers.contentType !== "movie";
@@ -349,11 +484,13 @@ export async function buildCandidates(
     const dateFloor =
       refinement === "newer" && withRefinementFilters
         ? `${currentYear - 12}-01-01`
-        : undefined;
+        : withFreeTextFilters
+          ? freeSignals.dateGte
+          : undefined;
+    const dateCeil = withFreeTextFilters ? freeSignals.dateLte : undefined;
 
     // Refinamento shorter (filmes): teto de runtime. quick já filtra
-    // (≤100); balanced aperta para ≤120; demais ganham teto suave (≤115)
-    // = "mais fácil de consumir" sem esvaziar o pool.
+    // (≤100); balanced aperta para ≤120; demais ganham teto suave (≤115).
     const shorterLte =
       refinement === "shorter" && withRefinementFilters
         ? answers.commitment === "quick"
@@ -362,6 +499,19 @@ export async function buildCandidates(
             ? 120
             : 115
         : undefined;
+    const freeRuntimeLte = withFreeTextFilters ? freeSignals.maxRuntimeMinutes : undefined;
+    const effectiveRuntimeLte =
+      shorterLte !== undefined && freeRuntimeLte !== undefined
+        ? Math.min(shorterLte, freeRuntimeLte)
+        : (shorterLte ?? freeRuntimeLte);
+
+    // Gêneros efetivos: preferências explícitas + dicas seguras do texto livre (OR).
+    const effectiveGenres: GenreKey[] =
+      answers.preferredGenres.length > 0
+        ? answers.preferredGenres
+        : withFreeTextFilters
+          ? safeHintGenres
+          : [];
 
     // Refinamento less_popular: ordena por nota (não popularidade) com
     // mínimos de qualidade — hidden gems, não obscuridade.
@@ -373,7 +523,7 @@ export async function buildCandidates(
     const [movies, series] = await Promise.all([
       (async (): Promise<RecommendationCandidate[]> => {
         if (!wantsMovie) return [];
-        const withGenres = genreIdsFor(answers.preferredGenres, "movie");
+        const withGenres = genreIdsFor(effectiveGenres, "movie");
         const params: DiscoverParams = {
           ...baseParams(),
           sort_by: sortBy,
@@ -385,8 +535,9 @@ export async function buildCandidates(
           ...(answers.commitment === "balanced"
             ? { "with_runtime.gte": 90, "with_runtime.lte": 140 }
             : {}),
-          ...(shorterLte !== undefined ? { "with_runtime.lte": shorterLte } : {}),
+          ...(effectiveRuntimeLte !== undefined ? { "with_runtime.lte": effectiveRuntimeLte } : {}),
           ...(dateFloor ? { "primary_release_date.gte": dateFloor } : {}),
+          ...(dateCeil ? { "primary_release_date.lte": dateCeil } : {}),
           ...(qualitySort ? { "vote_count.gte": 30, "vote_average.gte": 6 } : {}),
           page: 1,
         };
@@ -399,7 +550,7 @@ export async function buildCandidates(
       })(),
       (async (): Promise<RecommendationCandidate[]> => {
         if (!wantsTv) return [];
-        const withGenres = genreIdsFor(answers.preferredGenres, "tv");
+        const withGenres = genreIdsFor(effectiveGenres, "tv");
         const params: DiscoverParams = {
           ...baseParams(),
           sort_by: sortBy,
@@ -407,6 +558,7 @@ export async function buildCandidates(
           ...(withGenres.length > 0 ? { with_genres: withGenres.join("|") } : {}),
           ...(withoutTvGenres ? { without_genres: withoutTvGenres } : {}),
           ...(dateFloor ? { "first_air_date.gte": dateFloor } : {}),
+          ...(dateCeil ? { "first_air_date.lte": dateCeil } : {}),
           ...(qualitySort ? { "vote_count.gte": 30, "vote_average.gte": 6 } : {}),
           page: 1,
         };
@@ -443,10 +595,30 @@ export async function buildCandidates(
     return dated.filter((candidate) => !hasExcludedGenre(candidate, effectiveExcluded));
   };
 
-  let full = await fetchPool(true);
+  const [baseFull, enriched] = await Promise.all([
+    fetchPool(true),
+    fetchFreeTextPool(),
+  ]);
+  // Quando há candidatos aderentes ao freeText, eles lideram o pool (até 16)
+  // com complemento enxuto da base — evitando que blockbusters populares afoguem o pedido.
+  let full =
+    enriched.length >= 4
+      ? dedupe([...enriched, ...baseFull.slice(0, 6)]).slice(0, poolCap)
+      : enriched.length > 0
+        ? dedupe([...enriched, ...baseFull]).slice(0, poolCap)
+        : baseFull;
+  // Se filtros objetivos do texto livre esvaziaram o pool, relaxa SOMENTE o texto livre.
+  if (
+    full.length < MIN_FRESH_RESULTS &&
+    (freeSignals.dateGte || freeSignals.dateLte || freeSignals.maxRuntimeMinutes !== undefined || safeHintGenres.length > 0)
+  ) {
+    console.info(
+      `[Discovery] Sinais de freeText esvaziaram o pool (${full.length}) — relaxando filtros extras.`,
+    );
+    full = await fetchPool(true, 1, undefined, false);
+  }
   // Pool pobre com filtros de refinamento → refaz sem eles (relaxa SÓ o
-  // refinamento; resto das restrições continua). shorter/more_intense
-  // nunca chegam aqui (filtros suaves/sem filtro).
+  // refinamento; resto das restrições continua).
   if (
     full.length < MIN_FRESH_RESULTS &&
     (refinement === "newer" || refinement === "less_popular")
@@ -454,7 +626,7 @@ export async function buildCandidates(
     console.info(
       `[Discovery] Refinamento ${refinement} esvaziou o pool (${full.length}) — relaxando filtro.`,
     );
-    full = await fetchPool(false);
+    full = await fetchPool(false, 1, undefined, false);
   }
 
   const excluded = new Set(opts.excludeIds ?? []);

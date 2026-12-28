@@ -11,9 +11,11 @@
 import {
   COMMITMENT_OPTIONS,
   CONTENT_TYPE_OPTIONS,
+  FREE_TEXT_CHIPS,
   GENRE_NO_PREFERENCE_LABEL,
   GENRE_OPTIONS,
   isRecommendationRefinement,
+  MAX_FREE_TEXT_LENGTH,
   MAX_GENRES,
   MOCK_ADAPTIVE_QUESTION,
   MOOD_OPTIONS,
@@ -49,6 +51,7 @@ import {
   pushCategoryHistory,
   categoryHistoryKey,
   recommendationContextKey,
+  sanitizeFreeText,
   seenKey,
   seenStorageKey,
   serializeSession,
@@ -761,12 +764,19 @@ export function startDiscoveryFlow(): void {
 
   /** Contador "n/3 selecionados" — só visível nos gêneros. */
   function updateGenreCount(kind: QuestionKind): void {
-    if (!(genreCountEl instanceof HTMLElement)) return;
-    if (kind === "multi-genres") {
-      genreCountEl.textContent = genreCountLabel(answers.preferredGenres.length);
-      genreCountEl.style.display = "";
-    } else {
-      genreCountEl.style.display = "none";
+    const isGenres = kind === "multi-genres";
+    if (genreCountEl instanceof HTMLElement) {
+      if (isGenres) {
+        genreCountEl.textContent = genreCountLabel(answers.preferredGenres.length);
+        genreCountEl.style.display = "";
+      } else {
+        genreCountEl.style.display = "none";
+      }
+    }
+    if (continueBtn instanceof HTMLButtonElement) {
+      continueBtn.textContent = isGenres
+        ? `Continuar (${answers.preferredGenres.length}/${MAX_GENRES})`
+        : "Continuar";
     }
   }
 
@@ -1003,7 +1013,7 @@ export function startDiscoveryFlow(): void {
         mood: answers.mood,
         preferredGenres: answers.preferredGenres,
         sessionExcludedGenres: answers.sessionExcludedGenres,
-        recentQuestionIds: loadCategoryHistory().slice(-8),
+        recentQuestionIds: loadCategoryHistory().slice(-12),
       }),
       signal: adaptiveAborter.signal,
     })
@@ -1122,11 +1132,77 @@ export function startDiscoveryFlow(): void {
     }
     optionsEl.appendChild(list);
 
+    // Campo livre 100% opcional ("Quer especificar algo?") + 3 chips rápidos.
+    const freeWrap = document.createElement("div");
+    freeWrap.className = "mt-5 col-span-full w-full";
+    const freeHeader = document.createElement("div");
+    freeHeader.className = "flex items-baseline justify-between gap-2";
+    const freeLabel = document.createElement("label");
+    freeLabel.htmlFor = "discovery-free-text";
+    freeLabel.className = "text-sm font-semibold text-base-content";
+    freeLabel.textContent = "Quer especificar algo? ";
+    const optSpan = document.createElement("span");
+    optSpan.className = "font-normal text-base-content/55";
+    optSpan.textContent = "(opcional)";
+    freeLabel.appendChild(optSpan);
+    const freeCounter = document.createElement("span");
+    freeCounter.setAttribute("data-free-text-counter", "");
+    freeCounter.className = "text-xs tabular-nums text-base-content/55";
+    const initialFree = sanitizeFreeText(answers.freeText);
+    freeCounter.textContent = `${initialFree.length} / ${MAX_FREE_TEXT_LENGTH}`;
+    freeHeader.append(freeLabel, freeCounter);
+
+    const freeInput = document.createElement("textarea");
+    freeInput.id = "discovery-free-text";
+    freeInput.rows = 2;
+    freeInput.maxLength = MAX_FREE_TEXT_LENGTH;
+    freeInput.placeholder = "Ex.: anos 90, clima leve, final surpreendente...";
+    freeInput.value = initialFree;
+    freeInput.className =
+      "cinevee-search-input textarea textarea-bordered mt-2 min-h-20 w-full resize-none rounded-2xl bg-base-200 px-4 py-3 text-base leading-snug";
+
+    const updateFreeText = (raw: string): void => {
+      const clean = sanitizeFreeText(raw);
+      answers.freeText = clean;
+      freeCounter.textContent = `${raw.slice(0, MAX_FREE_TEXT_LENGTH).length} / ${MAX_FREE_TEXT_LENGTH}`;
+      touchSession();
+    };
+    freeInput.addEventListener("input", () => {
+      updateFreeText(freeInput.value);
+    });
+
+    const chipsRow = document.createElement("div");
+    chipsRow.className = "mt-2.5 flex flex-wrap gap-2";
+    chipsRow.setAttribute("role", "group");
+    chipsRow.setAttribute("aria-label", "Sugestões rápidas para o pedido");
+    for (const chipText of FREE_TEXT_CHIPS) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = chipText;
+      chip.className =
+        "btn btn-outline btn-sm min-h-12 cursor-pointer rounded-full border-base-300 bg-base-200/70 px-4 text-xs font-medium text-base-content/85 transition-[transform,border-color,background-color] duration-150 hover:border-primary/60 hover:bg-base-200 active:scale-[0.97]";
+      chip.addEventListener("click", () => {
+        const current = freeInput.value.trim();
+        if (current.toLowerCase().includes(chipText.toLowerCase())) {
+          freeInput.focus();
+          return;
+        }
+        const next = current ? `${current}, ${chipText}` : chipText;
+        freeInput.value = next.slice(0, MAX_FREE_TEXT_LENGTH);
+        updateFreeText(freeInput.value);
+        freeInput.focus();
+      });
+      chipsRow.appendChild(chip);
+    }
+    freeWrap.append(freeHeader, freeInput, chipsRow);
+    optionsEl.appendChild(freeWrap);
+
     const action = document.createElement("button");
     action.type = "button";
     action.className = "btn btn-primary mt-6 min-h-12 w-full rounded-full";
     action.textContent = "Encontrar recomendações";
     action.addEventListener("click", () => {
+      answers.freeText = sanitizeFreeText(freeInput.value);
       // Geração nova a partir do resumo: começa sem refinamento.
       activeRefinement = null;
       rerollMode = false;
@@ -1774,6 +1850,7 @@ export function startDiscoveryFlow(): void {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         answers,
+        freeText: sanitizeFreeText(answers.freeText),
         refinement: activeRefinement,
         excludeIds: [...new Set([...currentSlotKeys(), ...loadSeenIds()])],
         slotKey,

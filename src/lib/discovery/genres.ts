@@ -16,12 +16,17 @@ export const MOVIE_GENRE_IDS: Record<GenreKey, number[]> = {
   crime: [80],
   documentary: [99],
   drama: [18],
+  family: [10751],
   fantasy: [14],
+  history: [36],
   horror: [27],
+  music: [10402],
   mystery: [9648],
   romance: [10749],
   science_fiction: [878],
   thriller: [53],
+  true_story: [36, 99],
+  war: [10752],
 };
 
 export const TV_GENRE_IDS: Record<GenreKey, number[]> = {
@@ -32,15 +37,20 @@ export const TV_GENRE_IDS: Record<GenreKey, number[]> = {
   crime: [80],
   documentary: [99],
   drama: [18],
-  // TV sem Terror dedicado: sem filtro, o ranking decide pelo contexto.
+  family: [10751],
+  // TV sem Terror/Música dedicados: sem filtro, o ranking decide pelo contexto.
   fantasy: [10765],
+  history: [18, 99],
   horror: [],
+  music: [],
   mystery: [9648],
   // TV sem Romance dedicado: dramas românticos caem em Drama.
   romance: [18],
   science_fiction: [10765],
   // TV sem Thriller dedicado: crime + mistério aproximam o clima.
   thriller: [80, 9648],
+  true_story: [99],
+  war: [10768],
 };
 
 /** Nomes pt-BR por ID (para contexto do ranking e UI). */

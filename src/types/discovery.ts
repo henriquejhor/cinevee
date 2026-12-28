@@ -14,12 +14,17 @@ export type ContentTypeChoice = "movie" | "tv" | "any";
 export type MoodKey =
   | "fun"
   | "tense"
+  | "mystery_puzzle"
+  | "dark_psych"
+  | "adrenaline"
+  | "epic"
   | "emotional"
   | "thought_provoking"
   | "relaxing"
+  | "nostalgic"
   | "surprise";
 
-/** Gêneros (2/5, múltipla escolha até 3). Chaves semânticas, sem TMDB. */
+/** Gêneros/estilos (2/5, múltipla escolha até 3). Chaves semânticas, sem TMDB. */
 export type GenreKey =
   | "action"
   | "adventure"
@@ -28,12 +33,17 @@ export type GenreKey =
   | "crime"
   | "documentary"
   | "drama"
+  | "family"
   | "fantasy"
+  | "history"
   | "horror"
+  | "music"
   | "mystery"
   | "romance"
   | "science_fiction"
-  | "thriller";
+  | "thriller"
+  | "true_story"
+  | "war";
 
 /** Quanto você quer se envolver agora? (4/5, seleção única). */
 export type CommitmentKey = "quick" | "balanced" | "immersive" | "any";
@@ -108,6 +118,8 @@ export interface DiscoveryAnswers {
   };
   commitment: CommitmentKey | null;
   providers: DiscoveryProvider[];
+  /** Pedido livre opcional (máx. 200 caracteres, sanitizado). */
+  freeText?: string;
   /** Reservado para exclusões futuras de perfil. Nesta versão: []. */
   sessionExcludedGenres: GenreKey[];
 }
@@ -158,6 +170,13 @@ export const SEEN_STORAGE_KEY = "cinevee.discovery.seen";
 export const CATEGORY_HISTORY_KEY = "cinevee.discovery.categories";
 
 export const MAX_GENRES = 3;
+export const MAX_FREE_TEXT_LENGTH = 200;
+
+export const FREE_TEXT_CHIPS: string[] = [
+  "Menos de 2h",
+  "Plot twist forte",
+  "Para assistir em casal",
+];
 
 export const CONTENT_TYPE_OPTIONS: { value: ContentTypeChoice; label: string }[] = [
   { value: "movie", label: "Filme" },
@@ -168,9 +187,14 @@ export const CONTENT_TYPE_OPTIONS: { value: ContentTypeChoice; label: string }[]
 export const MOOD_OPTIONS: { value: MoodKey; label: string }[] = [
   { value: "fun", label: "Me divertir" },
   { value: "tense", label: "Sentir tensão" },
+  { value: "mystery_puzzle", label: "Mistério" },
+  { value: "dark_psych", label: "Sombrio" },
+  { value: "adrenaline", label: "Adrenalina" },
+  { value: "epic", label: "Épico" },
   { value: "emotional", label: "Me emocionar" },
   { value: "thought_provoking", label: "Quero pensar" },
   { value: "relaxing", label: "Relaxar" },
+  { value: "nostalgic", label: "Nostálgico" },
   { value: "surprise", label: "Me surpreenda" },
 ];
 
@@ -182,12 +206,17 @@ export const GENRE_OPTIONS: { value: GenreKey; label: string }[] = [
   { value: "crime", label: "Crime" },
   { value: "documentary", label: "Documentário" },
   { value: "drama", label: "Drama" },
+  { value: "family", label: "Família" },
   { value: "fantasy", label: "Fantasia" },
+  { value: "history", label: "História" },
   { value: "horror", label: "Terror" },
+  { value: "music", label: "Musical" },
   { value: "mystery", label: "Mistério" },
   { value: "romance", label: "Romance" },
   { value: "science_fiction", label: "Ficção científica" },
   { value: "thriller", label: "Suspense" },
+  { value: "true_story", label: "Baseado em fatos" },
+  { value: "war", label: "Guerra" },
 ];
 
 export const GENRE_NO_PREFERENCE_LABEL = "Não tenho preferência";

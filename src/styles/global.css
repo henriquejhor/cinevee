@@ -870,41 +870,103 @@ html[data-motion="reduced"]::view-transition-new(*) {
 }
 
 /* Sensação e compromisso: 1 coluna mobile, 2 colunas desktop. */
+[data-discovery-options][data-kind="single-mood"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+[data-kind="single-mood"] [data-option] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.9rem 0.9rem;
+  min-height: 5.5rem;
+  position: relative;
+}
+[data-kind="single-mood"] [data-option-check] {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 18px;
+  height: 18px;
+}
+[data-kind="single-mood"] .discovery-option-icon {
+  width: 22px;
+  height: 22px;
+}
+[data-kind="single-mood"] [data-option-label] {
+  font-size: 0.9375rem;
+}
+[data-kind="single-mood"] [data-option-desc] {
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
 @media (min-width: 640px) {
-  [data-discovery-options][data-kind="single-mood"],
+  [data-discovery-options][data-kind="single-mood"] {
+    gap: 0.7rem;
+  }
+  [data-kind="single-mood"] [data-option] {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.95rem 1.1rem;
+    min-height: 4.5rem;
+  }
+  [data-kind="single-mood"] [data-option-check] {
+    position: static;
+  }
   [data-discovery-options][data-kind="single-commitment"] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* Gêneros: chips editoriais com wrap; "sem preferência" separado e neutro. */
+/* Gêneros: grade compacta 2 col mobile / 3 col desktop (sem scroll longo!). */
 [data-discovery-options][data-kind="multi-genres"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (min-width: 640px) {
+  [data-discovery-options][data-kind="multi-genres"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
 }
 [data-kind="multi-genres"] [data-option] {
-  width: auto;
+  width: 100%;
   min-height: 3rem;
-  gap: 0.55rem;
-  border-radius: 9999px;
-  padding: 0.7rem 1.1rem;
+  gap: 0.5rem;
+  border-radius: 0.95rem;
+  padding: 0.6rem 0.75rem;
+}
+[data-kind="multi-genres"] [data-option-label] {
+  font-size: 0.875rem;
+  line-height: 1.2;
 }
 [data-kind="multi-genres"] .discovery-option-icon {
-  width: 20px;
-  height: 20px;
-}
-[data-kind="multi-genres"] [data-option-check] {
   width: 18px;
   height: 18px;
 }
+[data-kind="multi-genres"] [data-option-check] {
+  width: 16px;
+  height: 16px;
+}
 [data-kind="multi-genres"] [data-option][data-value="none"] {
+  grid-column: 1 / -1;
   width: 100%;
   justify-content: center;
   border-style: dashed;
-  border-radius: 1rem;
-  margin-top: 0.25rem;
+  border-radius: 0.95rem;
+  margin-top: 0.2rem;
+}
+
+/* Botão Continuar fixado acima da FloatingDock durante multi-select */
+[data-discovery-continue] {
+  position: sticky;
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.55);
 }
 
 /* Adaptativa: grade 2x2 dinâmica (qualquer quantidade de opções). */
