@@ -256,8 +256,8 @@ check("perfil avaliacoes: controle SSR + slot client + script",
   /RatingCommentsControl/.test(publicPage) && /comments-slot/.test(publicPage)
   && /rating-comments\.js/.test(publicPage));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + script de comments (sem sessão server-side)",
-  /export const prerender = true/.test(homePage)
+check("Home SSR + script de comments (sem sessão server-side)",
+  !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /rating-comments\.js/.test(homePage));
 const taste = readFile("../src/lib/personalization/tasteProfile.ts");

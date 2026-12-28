@@ -183,8 +183,8 @@ const feedCardsJs = codeOnly(readFile("../public/scripts/feed-cards.js"));
 check("feed-cards.js hidrata like via builder (rating c/ count)",
   /like-slot/.test(feedCardsJs) && /buildControl/.test(feedCardsJs));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + scripts sociais (sem sessão server-side)",
-  /export const prerender = true/.test(homePage)
+check("Home SSR + scripts sociais (sem sessão server-side)",
+  !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /feed-cards\.js/.test(homePage) && /rating-likes\.js/.test(homePage));
 const seguindoPage = codeOnly(readFile("../src/pages/seguindo.astro"));

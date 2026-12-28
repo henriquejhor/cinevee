@@ -5,37 +5,17 @@ import AppHeader from "../components/navigation/AppHeader.astro";
 import HomeHero from "../components/home/HomeHero.astro";
 import ContentSection from "../components/home/ContentSection.astro";
 import StreamingSection from "../components/home/StreamingSection.astro";
-import { getTrendingWeek } from "../lib/tmdb/trending";
-import { getPopularMovies, getPopularTv } from "../lib/tmdb/popular";
-import { getTopRatedContent } from "../lib/tmdb/topRated";
-import { getStreamingContent } from "../lib/tmdb/streaming";
-import { streamingFresh } from "../data/mockContent";
+import { getHomeSections } from "../lib/tmdb/homeSections";
 
-// Home estática (prerender em build time), como antes do modo server.
-export const prerender = true;
+// SSR sob demanda: dados do TMDB sempre atuais (cache in-memory de 30min
+// em getHomeSections). Header permite cache compartilhado curto na borda.
+Astro.response.headers.set(
+  "Cache-Control",
+  "public, max-age=300, stale-while-revalidate=600",
+);
 
-// Server-side: busca as seções no TMDB (language=pt-BR).
-// Em caso de falha, cada função usa os mocks da seção (fallback interno).
-const [trending, topRatedResult, popularMoviesResult, popularTvResult] =
-  await Promise.all([
-    getTrendingWeek(),
-    getTopRatedContent(),
-    getPopularMovies(),
-    getPopularTv(),
-  ]);
-
-const { items: trendingItems } = trending;
-const { items: topRatedItems } = topRatedResult;
-const { items: popularMovieItems } = popularMoviesResult;
-const { items: popularTvItems } = popularTvResult;
-
-// "Novidades nos streamings": conteúdo recente real (discover + flatrate BR).
-// Falha no build/prerender → mocks temporários (fallback, sem quebrar a Home).
-const streamingInitial = await getStreamingContent("all").catch((error) => {
-  const message = error instanceof Error ? error.message : "erro desconhecido";
-  console.error(`[TMDB] Falha no streaming inicial (${message}) — usando fallback mockado.`);
-  return streamingFresh;
-});
+const { trending, streaming, topRated, popularMovies, popularTv } =
+  await getHomeSections();
 
 const trendingIcon = '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>';
 const starIcon =
@@ -52,24 +32,24 @@ const starIcon =
   <main class="mx-auto w-full max-w-7xl px-4 pb-32 sm:px-6 lg:px-8">
     <ContentSection
       title="Em alta"
-      items={trendingItems}
+      items={trending}
       icon={trendingIcon}
       featured
       moreLabel="Ver mais conteúdos em alta"
       moreHref="/explorar/em-alta"
     />
-    <StreamingSection items={streamingInitial} />
+    <StreamingSection items={streaming} />
     <ContentSection
       title="Muito bem avaliados"
-      items={topRatedItems}
+      items={topRated}
       icon={starIcon}
       moreLabel="Ver mais conteúdos muito bem avaliados"
       moreHref="/explorar/muito-bem-avaliados"
     />
     {/*
       Feed social (Etapa 17): seção estática oculta, preenchida no browser
-      via 1 request (GET /api/feed/following?limit=6). Home continua
-      prerendered: nenhuma leitura de sessão no servidor aqui. Deslogado (401)
+      via 1 request (GET /api/feed/following?limit=6). Home não lê sessão
+      no servidor (SSR sem auth). Deslogado (401)
       → seção permanece oculta. Posição: depois das seções editoriais
       (Em alta / streamings / bem avaliados) e antes das rails populares —
       complemento social sem virar "social first".
@@ -105,13 +85,13 @@ const starIcon =
     </section>
     <ContentSection
       title="Filmes populares"
-      items={popularMovieItems}
+      items={popularMovies}
       moreLabel="Ver mais filmes populares"
       moreHref="/explorar/filmes-populares"
     />
     <ContentSection
       title="Séries populares"
-      items={popularTvItems}
+      items={popularTv}
       moreLabel="Ver mais séries populares"
       moreHref="/explorar/series-populares"
     />

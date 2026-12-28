@@ -18,7 +18,7 @@
  *   edit não reordena, delete desaparece, unfollow/unpublish somem,
  *   discoverable=false aparece, sem watched, paginação 24/25/49 + dedupe,
  *   XSS literal na RPC e escapado no HTML/aria, API 401/400, sem UUID;
- * - Home continua prerendered (fetch client-side) e /seguindo (redirect,
+ * - Home SSR (seção social via fetch client-side) e /seguindo (redirect,
  *   SSR, Carregar mais).
  *
  * Usa SOMENTE a chave publishable (nada de service_role) e APENAS 4
@@ -154,8 +154,8 @@ check("FeedActivityCard (3 tipos, texto escapado, aria segura, time)",
   && !/innerHTML|:set:html/.test(feedCard)
   && /accessibleName/.test(feedCard));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + seção social client-side (oculta, 401 some)",
-  /export const prerender = true/.test(homePage)
+check("Home SSR + seção social client-side (oculta, 401 some)",
+  !/prerender\s*=\s*true/.test(homePage)
   && !/getCurrentUser/.test(homePage)
   && /data-feed-home/.test(homePage) && /hidden/.test(homePage)
   && /\/api\/feed\/following\?limit=6/.test(homePage)
@@ -599,7 +599,7 @@ checkd("/seguindo logado: 200 + cards + (Carregar mais ou fim)",
 check("HTML feed sem UUID/email",
   !new RegExp(B.id).test(p.html) && !/@example\.com/.test(p.html));
 p = await getPage("/", null);
-checkd("Home: 200 + seção social oculta (prerender preservado)",
+checkd("Home: 200 + seção social oculta (SSR)",
   p.res.status === 200 && /data-feed-home/.test(p.html) && /De quem você segue/.test(p.html),
   `status=${p.res.status}`);
 

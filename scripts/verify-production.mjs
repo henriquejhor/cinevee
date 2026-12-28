@@ -19,7 +19,7 @@
  * - APIs: métodos, auth, limites, erros genéricos (estático);
  * - sanitizeNext unitário (incl. bypass `/\evil` da Etapa 24);
  * - SEO: Layout (noindex/OG/canonical), páginas privadas noindex;
- * - produção: start script, adapter standalone, Home prerender,
+ * - produção: start script, adapter standalone, Home SSR + Cache-Control,
  *   Astro.session sem uso, /api/health live, dist sem secrets.
  *
  * Nenhum segredo é impresso: só PASS/FAIL/SKIP por asserção.
@@ -236,8 +236,10 @@ check("adapter @astrojs/node standalone",
 const indexPage = readFile("../src/pages/index.astro");
 const buscarPage = readFile("../src/pages/buscar.astro");
 const descobrirPage = readFile("../src/pages/descobrir.astro");
-check("Home/buscar/descobrir continuam prerendered",
-  /prerender\s*=\s*true/.test(indexPage) && /prerender\s*=\s*true/.test(buscarPage)
+check("Home SSR (dinâmica) / buscar+descobrir prerendered",
+  !/prerender\s*=\s*true/.test(indexPage)
+  && /Cache-Control/.test(indexPage) && /stale-while-revalidate/.test(indexPage)
+  && /prerender\s*=\s*true/.test(buscarPage)
   && /prerender\s*=\s*true/.test(descobrirPage));
 const sessionUse = srcFiles.filter(({ text }) => /Astro\.session|context\.session/.test(text));
 check("Astro.session sem uso (filesystem storage inerte)", sessionUse.length === 0);

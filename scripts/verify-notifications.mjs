@@ -219,8 +219,8 @@ check("NotificationCard (unread sutil, links, time, sem innerHTML)",
 check("NotificationCard: aria sem texto de usuário (labels estáticos)",
   !/aria-label=\{`[^`]*\$\{/.test(notifCard));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + sem sessão server-side (sino é client)",
-  /export const prerender = true/.test(homePage) && !/getCurrentUser/.test(homePage));
+check("Home SSR + sem sessão server-side (sino é client)",
+  !/prerender\s*=\s*true/.test(homePage) && !/getCurrentUser/.test(homePage));
 const taste = readFile("../src/lib/personalization/tasteProfile.ts");
 check("TasteProfile NÃO consome notifications",
   !/notification/i.test(codeOnly(taste)));

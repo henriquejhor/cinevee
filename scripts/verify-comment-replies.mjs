@@ -176,8 +176,8 @@ check("notificacoes: builder reply + erro de imagem capturado",
   /comment_reply/.test(notifPage) && /notification-poster/.test(notifPage)
   && /poster-fallback/.test(notifPage));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + sem sessão server-side",
-  /export const prerender = true/.test(homePage) && !/getCurrentUser/.test(homePage));
+check("Home SSR + sem sessão server-side",
+  !/prerender\s*=\s*true/.test(homePage) && !/getCurrentUser/.test(homePage));
 const taste = readFile("../src/lib/personalization/tasteProfile.ts");
 check("TasteProfile NÃO consome replies", !/repl/i.test(codeOnly(taste)));
 const feedTypes = codeOnly(readFile("../src/lib/feed/types.ts"));

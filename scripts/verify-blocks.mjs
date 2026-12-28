@@ -169,8 +169,8 @@ check("perfil público: botão Bloquear (2 cliques, redirect bloqueados)",
   /block-button/.test(publicPage) && /\/api\/blocks/.test(publicPage)
   && /\/perfil\/bloqueados\?notice=blocked/.test(publicPage));
 const homePage = codeOnly(readFile("../src/pages/index.astro"));
-check("Home prerendered + sem sessão server-side",
-  /export const prerender = true/.test(homePage) && !/getCurrentUser/.test(homePage));
+check("Home SSR + sem sessão server-side",
+  !/prerender\s*=\s*true/.test(homePage) && !/getCurrentUser/.test(homePage));
 const taste = readFile("../src/lib/personalization/tasteProfile.ts");
 check("TasteProfile NÃO consome blocks", !/block/i.test(codeOnly(taste)));
 const dock = codeOnly(readFile("../src/components/navigation/FloatingDock.astro"));
