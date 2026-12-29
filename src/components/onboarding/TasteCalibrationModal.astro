@@ -484,6 +484,8 @@ const {
     let filterType: "all" | "movie" | "tv" = "all";
 
     let slots: (Candidate | null)[] = new Array(GRID_SIZE).fill(null);
+    const slotBusy = new Set<number>();
+    const activeAnimations = new Set<Animation>();
     let buffer: Candidate[] = [];
     let shownKeys = new Set<string>();
     const decodedUrls = new Set<string>();
@@ -591,6 +593,31 @@ const {
     function clearTimers(): void {
       for (const id of activeTimers) clearTimeout(id);
       activeTimers = [];
+      for (const anim of activeAnimations) {
+        try {
+          anim.cancel();
+        } catch {
+          // Já encerrada.
+        }
+      }
+      activeAnimations.clear();
+      slotBusy.clear();
+    }
+
+    function runAnim(
+      el: Element,
+      keyframes: Keyframe[],
+      options: KeyframeAnimationOptions,
+    ): Promise<void> {
+      if (typeof el.animate !== "function") return Promise.resolve();
+      const anim = el.animate(keyframes, { fill: "forwards", ...options });
+      activeAnimations.add(anim);
+      return anim.finished
+        .then(() => undefined)
+        .catch(() => undefined)
+        .finally(() => {
+          activeAnimations.delete(anim);
+        });
     }
 
     function keyOf(item: Candidate): string {
@@ -711,10 +738,16 @@ const {
     }
 
     function createSkeletonCard(): HTMLElement {
-      const card = document.createElement("div");
-      card.className = "cal-poster-shimmer aspect-[2/3] w-full rounded-xl";
-      card.setAttribute("aria-hidden", "true");
-      return card;
+      const slot = document.createElement("div");
+      slot.className = "cal-slot";
+      slot.setAttribute("aria-hidden", "true");
+      const box = document.createElement("div");
+      box.className = "cal-poster-shimmer aspect-[2/3] w-full rounded-xl";
+      const cap = document.createElement("div");
+      cap.className = "mt-2 h-3.5 w-3/4 rounded bg-base-200";
+      slot.appendChild(box);
+      slot.appendChild(cap);
+      return slot;
     }
 
     function renderSkeletons(): void {
@@ -725,19 +758,13 @@ const {
       }
     }
 
-    function createPosterFace(
-      item: Candidate,
-      slotIndex: number,
-      interactive: boolean,
-    ): HTMLElement {
-      const face = document.createElement("div");
-      face.className = interactive
-        ? "cal-face cal-face-front cal-poster-shimmer"
-        : "cal-face cal-face-back cal-poster-shimmer";
+    function createPosterLayer(item: Candidate, slotIndex: number): HTMLElement {
+      const layer = document.createElement("div");
+      layer.className = "cal-poster-layer cal-poster-shimmer";
 
       const img = document.createElement("img");
       img.src = item.posterUrl;
-      img.alt = interactive ? item.title : "";
+      img.alt = item.title;
       img.width = 342;
       img.height = 513;
       img.loading = "eager";
@@ -746,7 +773,7 @@ const {
       const markReady = () => {
         img.classList.add("cal-img-ready");
         decodedUrls.add(item.posterUrl);
-        face.classList.remove("cal-poster-shimmer");
+        layer.classList.remove("cal-poster-shimmer");
       };
       if (decodedUrls.has(item.posterUrl) || (img.complete && img.naturalWidth > 0)) {
         markReady();
@@ -759,29 +786,6 @@ const {
       ring.className = "cal-poster-ring pointer-events-none absolute inset-0 rounded-xl";
       ring.setAttribute("aria-hidden", "true");
 
-      const scrim = document.createElement("div");
-      scrim.className =
-        "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pb-2 pt-7";
-      const titleEl = document.createElement("p");
-      titleEl.className =
-        "line-clamp-2 text-[11px] font-semibold leading-tight text-white sm:text-xs";
-      titleEl.textContent = item.title;
-      scrim.appendChild(titleEl);
-      if (item.year) {
-        const yearEl = document.createElement("p");
-        yearEl.className = "mt-0.5 text-[10px] font-medium text-white/75";
-        yearEl.textContent = String(item.year);
-        scrim.appendChild(yearEl);
-      }
-
-      if (!interactive) {
-        face.setAttribute("aria-hidden", "true");
-        face.appendChild(img);
-        face.appendChild(ring);
-        face.appendChild(scrim);
-        return face;
-      }
-
       const posterBtn = document.createElement("button");
       posterBtn.type = "button";
       posterBtn.className =
@@ -793,29 +797,13 @@ const {
       );
       posterBtn.appendChild(img);
       posterBtn.appendChild(ring);
-      posterBtn.appendChild(scrim);
 
-      const watchedOverlay = document.createElement("div");
-      watchedOverlay.dataset.overlay = "watched";
-      watchedOverlay.setAttribute("aria-hidden", "true");
-      watchedOverlay.className =
-        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55";
-      const watchedBadge = document.createElement("span");
-      watchedBadge.className =
-        "rounded-full bg-success px-2.5 py-1 text-[11px] font-bold text-success-content shadow-md";
-      watchedBadge.textContent = "✓ Já vi";
-      watchedOverlay.appendChild(watchedBadge);
-
-      const savedOverlay = document.createElement("div");
-      savedOverlay.dataset.overlay = "saved";
-      savedOverlay.setAttribute("aria-hidden", "true");
-      savedOverlay.className =
-        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55";
-      const savedBadge = document.createElement("span");
-      savedBadge.className =
-        "rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-content shadow-md";
-      savedBadge.textContent = "+ Na lista";
-      savedOverlay.appendChild(savedBadge);
+      // Confirmação minimalista: apenas scrim sutil + check branco fino (zero texto).
+      const checkOverlay = document.createElement("div");
+      checkOverlay.setAttribute("aria-hidden", "true");
+      checkOverlay.className = "cal-check-overlay";
+      checkOverlay.innerHTML =
+        '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
@@ -829,7 +817,7 @@ const {
         "cal-save-btn flex h-8 w-8 items-center justify-center rounded-full shadow-sm";
       saveVisual.setAttribute("aria-hidden", "true");
       saveVisual.innerHTML =
-        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+        '<svg data-bookmark-icon width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
       saveBtn.appendChild(saveVisual);
 
       posterBtn.addEventListener(
@@ -846,23 +834,43 @@ const {
         { signal },
       );
 
-      face.appendChild(posterBtn);
-      face.appendChild(watchedOverlay);
-      face.appendChild(savedOverlay);
-      face.appendChild(saveBtn);
-      return face;
+      layer.appendChild(posterBtn);
+      layer.appendChild(checkOverlay);
+      layer.appendChild(saveBtn);
+      return layer;
+    }
+
+    function createCaptionLayer(item: Candidate): HTMLElement {
+      const cap = document.createElement("div");
+      cap.className = "cal-caption-layer";
+      const titleEl = document.createElement("p");
+      titleEl.className =
+        "line-clamp-1 text-xs font-semibold leading-snug text-base-content sm:text-[13px]";
+      titleEl.textContent = item.title;
+      cap.appendChild(titleEl);
+      const yearEl = document.createElement("p");
+      yearEl.className = "text-[11px] leading-tight text-base-content/60";
+      yearEl.textContent = item.year ? String(item.year) : "\u00a0";
+      cap.appendChild(yearEl);
+      return cap;
     }
 
     function buildCardNode(item: Candidate, slotIndex: number): HTMLElement {
-      const stage = document.createElement("div");
-      stage.className = "cal-card-stage";
-      stage.dataset.slot = String(slotIndex);
+      const slot = document.createElement("div");
+      slot.className = "cal-slot";
+      slot.dataset.slot = String(slotIndex);
 
-      const flip = document.createElement("div");
-      flip.className = "cal-card-flip";
-      flip.appendChild(createPosterFace(item, slotIndex, true));
-      stage.appendChild(flip);
-      return stage;
+      const posterSlot = document.createElement("div");
+      posterSlot.className = "cal-poster-slot";
+      posterSlot.appendChild(createPosterLayer(item, slotIndex));
+
+      const captionSlot = document.createElement("div");
+      captionSlot.className = "cal-caption-slot";
+      captionSlot.appendChild(createCaptionLayer(item));
+
+      slot.appendChild(posterSlot);
+      slot.appendChild(captionSlot);
+      return slot;
     }
 
     function renderSlot(slotIndex: number, animateEnter = false, restoreFocus = false): void {
@@ -883,13 +891,144 @@ const {
       if (existing) existing.replaceWith(next);
       else gridEl.appendChild(next);
 
-      if (animateEnter && !isMotionReduced()) {
-        const flip = next.querySelector<HTMLElement>(".cal-card-flip");
-        if (flip) flip.dataset.enter = "true";
+      if (animateEnter) {
+        const reduced = isMotionReduced();
+        const layer = next.querySelector<HTMLElement>(".cal-poster-layer");
+        const cap = next.querySelector<HTMLElement>(".cal-caption-layer");
+        if (layer) {
+          void runAnim(
+            layer,
+            reduced
+              ? [{ opacity: 0 }, { opacity: 1 }]
+              : [
+                  { transform: "translate3d(0, -10px, 0) scale(1.04)", opacity: 0 },
+                  { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+                ],
+            {
+              duration: reduced ? 160 : 320,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            },
+          );
+        }
+        if (cap) {
+          void runAnim(
+            cap,
+            reduced
+              ? [{ opacity: 0 }, { opacity: 1 }]
+              : [
+                  { transform: "translate3d(0, -4px, 0)", opacity: 0 },
+                  { transform: "translate3d(0, 0, 0)", opacity: 1 },
+                ],
+            {
+              duration: reduced ? 160 : 220,
+              delay: reduced ? 0 : 40,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            },
+          );
+        }
       }
 
       if (hadFocus) {
         const nextFocus = next.querySelector<HTMLButtonElement>("[data-cal-watch]");
+        nextFocus?.focus({ preventScroll: true });
+      }
+    }
+
+    async function transitionSlot(
+      slotIndex: number,
+      nextItem: Candidate | null,
+      hadFocus: boolean,
+    ): Promise<void> {
+      if (!gridEl) return;
+      const slot = gridEl.children[slotIndex] as HTMLElement | undefined;
+      const posterSlot = slot?.querySelector<HTMLElement>(".cal-poster-slot");
+      const captionSlot = slot?.querySelector<HTMLElement>(".cal-caption-slot");
+      const outPoster = posterSlot?.querySelector<HTMLElement>(".cal-poster-layer");
+      const outCaption = captionSlot?.querySelector<HTMLElement>(".cal-caption-layer");
+
+      if (!slot || !posterSlot || !captionSlot || !outPoster || !nextItem) {
+        slots[slotIndex] = nextItem;
+        renderSlot(slotIndex, Boolean(nextItem), hadFocus);
+        return;
+      }
+
+      const reduced = isMotionReduced();
+      const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+      slots[slotIndex] = nextItem;
+      outPoster.classList.add("cal-poster-layer--out");
+      const inPoster = createPosterLayer(nextItem, slotIndex);
+      inPoster.classList.add("cal-poster-layer--in");
+      inPoster.style.opacity = "0";
+      posterSlot.appendChild(inPoster);
+
+      let inCaption: HTMLElement | null = null;
+      if (outCaption) {
+        outCaption.classList.add("cal-caption-layer--out");
+        inCaption = createCaptionLayer(nextItem);
+        inCaption.style.opacity = "0";
+        captionSlot.appendChild(inCaption);
+      }
+
+      const posterOutAnim = runAnim(
+        outPoster,
+        reduced
+          ? [{ opacity: 1 }, { opacity: 0 }]
+          : [
+              { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+              { transform: "translate3d(0, 10px, 0) scale(0.92)", opacity: 0 },
+            ],
+        { duration: reduced ? 160 : 260, easing },
+      );
+
+      const posterInAnim = runAnim(
+        inPoster,
+        reduced
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [
+              { transform: "translate3d(0, -10px, 0) scale(1.04)", opacity: 0 },
+              { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+            ],
+        { duration: reduced ? 160 : 340, delay: reduced ? 0 : 40, easing },
+      );
+
+      const capOutAnim = outCaption
+        ? runAnim(
+            outCaption,
+            reduced
+              ? [{ opacity: 1 }, { opacity: 0 }]
+              : [
+                  { transform: "translate3d(0, 0, 0)", opacity: 1 },
+                  { transform: "translate3d(0, 4px, 0)", opacity: 0 },
+                ],
+            { duration: reduced ? 140 : 160, easing },
+          )
+        : Promise.resolve();
+
+      const capInAnim = inCaption
+        ? runAnim(
+            inCaption,
+            reduced
+              ? [{ opacity: 0 }, { opacity: 1 }]
+              : [
+                  { transform: "translate3d(0, -4px, 0)", opacity: 0 },
+                  { transform: "translate3d(0, 0, 0)", opacity: 1 },
+                ],
+            { duration: reduced ? 160 : 220, delay: reduced ? 0 : 50, easing },
+          )
+        : Promise.resolve();
+
+      await Promise.allSettled([posterOutAnim, posterInAnim, capOutAnim, capInAnim]);
+      if (signal.aborted || !slot.isConnected) return;
+
+      outPoster.remove();
+      inPoster.classList.remove("cal-poster-layer--in");
+      inPoster.style.opacity = "";
+      outCaption?.remove();
+      if (inCaption) inCaption.style.opacity = "";
+
+      if (hadFocus) {
+        const nextFocus = inPoster.querySelector<HTMLButtonElement>("[data-cal-watch]");
         nextFocus?.focus({ preventScroll: true });
       }
     }
@@ -1000,13 +1139,13 @@ const {
 
     async function handleCardAction(slotIndex: number, action: "watched" | "saved"): Promise<void> {
       const item = slots[slotIndex];
-      if (!item || !gridEl) return;
+      if (!item || !gridEl || slotBusy.has(slotIndex)) return;
 
-      const stage = gridEl.children[slotIndex] as HTMLElement | undefined;
-      const flip = stage?.querySelector<HTMLElement>(".cal-card-flip");
-      if (!stage || !flip || flip.dataset.busy === "true") return;
-      flip.dataset.busy = "true";
-      const hadFocus = stage.contains(document.activeElement);
+      const slot = gridEl.children[slotIndex] as HTMLElement | undefined;
+      const posterLayer = slot?.querySelector<HTMLElement>(".cal-poster-layer");
+      if (!slot || !posterLayer) return;
+      slotBusy.add(slotIndex);
+      const hadFocus = slot.contains(document.activeElement);
 
       const entry: HistoryEntry = { action, item, slotIndex };
       undoStack.push(entry);
@@ -1036,41 +1175,33 @@ const {
         });
       void trackMutation(mutation);
 
+      // Confirmação discreta sem texto: scrim+check fino (assistido) ou bookmark cheio (lista).
+      posterLayer.dataset.confirm = action;
+      if (action === "saved") {
+        const icon = posterLayer.querySelector<SVGElement>("[data-bookmark-icon]");
+        icon?.setAttribute("fill", "currentColor");
+      }
+
       const reduced = isMotionReduced();
-      const beatMs = reduced ? 130 : 200;
-      const turnMs = reduced ? 170 : 450;
-
-      // Micro-beat tátil + selo de confirmação antes do giro.
-      flip.dataset.flash = action;
-      if (!reduced) flip.dataset.press = "true";
-
-      // Em paralelo com o beat: pega o próximo pôster já decodificado e monta no verso.
+      const beatMs = reduced ? 90 : 110;
       const nextItem = pullNextCandidate(true);
-      const backDecode = nextItem
+      const decodeWait = nextItem
         ? waitDecodeWithCap(nextItem.posterUrl, 240)
         : Promise.resolve();
       const beatWait = new Promise<void>((resolve) => setTimer(resolve, beatMs));
 
-      await Promise.all([backDecode, beatWait]);
-      if (signal.aborted || !stage.isConnected) return;
+      try {
+        await Promise.all([decodeWait, beatWait]);
+        if (signal.aborted || !slot.isConnected) return;
 
-      if (nextItem) {
-        flip.appendChild(createPosterFace(nextItem, slotIndex, false));
+        if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
+          void fetchMoreCandidates(false);
+        }
+
+        await transitionSlot(slotIndex, nextItem, hadFocus);
+      } finally {
+        slotBusy.delete(slotIndex);
       }
-
-      if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
-        void fetchMoreCandidates(true);
-      }
-
-      delete flip.dataset.press;
-      requestAnimationFrame(() => {
-        if (signal.aborted || !flip.isConnected) return;
-        flip.dataset.turn = "true";
-        setTimer(() => {
-          slots[slotIndex] = nextItem;
-          renderSlot(slotIndex, false, hadFocus);
-        }, turnMs);
-      });
     }
 
     function handleUndo(): void {
@@ -1082,8 +1213,7 @@ const {
 
       const displaced = slots[last.slotIndex];
       if (displaced) buffer.unshift(displaced);
-      slots[last.slotIndex] = last.item;
-      renderSlot(last.slotIndex, true, false);
+      void transitionSlot(last.slotIndex, last.item, false);
       setStep2Message(`Desfeito: ${last.item.title}.`);
 
       const endpoint = last.action === "watched" ? "/api/watched" : "/api/watchlist";
