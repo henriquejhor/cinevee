@@ -144,10 +144,17 @@ const genreRules: Record<string, string[]> = {
   // Troca de Tipo com gênero incompatível: reseta Gênero para Todos antes
   // do submit (a URL final fica coerente; sem JS, o servidor responde com
   // aviso explícito em vez de ignorar o filtro).
-  (function () {
+  function mountExploreFilters(): void {
     var typeSelect = document.getElementById("explore-tipo") as HTMLSelectElement;
     var genreSelect = document.getElementById("explore-genero") as HTMLSelectElement;
-    if (!(typeSelect instanceof HTMLSelectElement) || !(genreSelect instanceof HTMLSelectElement)) return;
+    if (
+      !(typeSelect instanceof HTMLSelectElement) ||
+      !(genreSelect instanceof HTMLSelectElement) ||
+      typeSelect.hasAttribute("data-filters-bound")
+    ) {
+      return;
+    }
+    typeSelect.setAttribute("data-filters-bound", "");
     var rules: Record<string, string[]> = {};
     try {
       rules = JSON.parse(typeSelect.getAttribute("data-genre-rules") ?? "{}");
@@ -162,5 +169,7 @@ const genreRules: Record<string, string[]> = {
         genreSelect.value = "all";
       }
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountExploreFilters);
 </script>

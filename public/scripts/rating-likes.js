@@ -10,6 +10,8 @@
  */
 (function () {
   "use strict";
+  if (window.__cineveeRatingLikesInit) return;
+  window.__cineveeRatingLikesInit = true;
 
   function identityOf(el) {
     var username = el.getAttribute("data-rating-owner-username") || "";

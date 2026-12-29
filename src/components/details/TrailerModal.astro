@@ -60,46 +60,73 @@ const embedBase = `https://www.youtube-nocookie.com/embed/${trailer.key}`;
       />
     </div>
   </div>
-
-  <script>
-    const dialog = document.querySelector("[data-trailer-dialog]") as HTMLDialogElement;
-    const openButton = document.querySelector("[data-trailer-open]") as HTMLElement;
-
-    if (dialog instanceof HTMLDialogElement && openButton instanceof HTMLElement) {
-      const closeButton = dialog.querySelector("[data-trailer-close]");
-      const frame = dialog.querySelector("[data-trailer-frame]");
-      const embedBase = dialog.dataset.embedBase ?? "";
-      let opener: Element | null = null;
-
-      function openTrailer(): void {
-        if (!(dialog instanceof HTMLDialogElement)) return;
-        if (!(frame instanceof HTMLIFrameElement) || embedBase.length === 0) return;
-        opener = document.activeElement;
-        // iframe criado/ativado só após ação explícita: autoplay permitido.
-        frame.setAttribute("src", `${embedBase}?autoplay=1&rel=0`);
-        if (!dialog.open) dialog.showModal();
-        if (closeButton instanceof HTMLElement) closeButton.focus();
-      }
-
-      function closeTrailer(): void {
-        if (!(dialog instanceof HTMLDialogElement)) return;
-        if (dialog.open) dialog.close();
-      }
-
-      openButton.addEventListener("click", openTrailer);
-      if (closeButton instanceof HTMLElement) {
-        closeButton.addEventListener("click", closeTrailer);
-      }
-      // Clique no backdrop (fora do conteúdo) fecha.
-      dialog.addEventListener("click", (event) => {
-        if (event.target === dialog) closeTrailer();
-      });
-      // Escape passa por aqui também: limpa o src (para o vídeo/áudio)
-      // e devolve o foco a quem abriu.
-      dialog.addEventListener("close", () => {
-        if (frame instanceof HTMLIFrameElement) frame.removeAttribute("src");
-        if (opener instanceof HTMLElement) opener.focus();
-      });
-    }
-  </script>
 </dialog>
+
+<script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountTrailerModal(): void {
+    const dialog = document.querySelector("[data-trailer-dialog]");
+    const openButton = document.querySelector("[data-trailer-open]");
+    if (
+      !(dialog instanceof HTMLDialogElement) ||
+      !(openButton instanceof HTMLElement) ||
+      dialog.hasAttribute("data-trailer-bound")
+    ) {
+      return;
+    }
+    dialog.setAttribute("data-trailer-bound", "");
+
+    const closeButton = dialog.querySelector("[data-trailer-close]");
+    const frame = dialog.querySelector("[data-trailer-frame]");
+    const embedBase = dialog.dataset.embedBase ?? "";
+    let opener: Element | null = null;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    function openTrailer(): void {
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      if (!(frame instanceof HTMLIFrameElement) || embedBase.length === 0) return;
+      opener = document.activeElement;
+      // iframe ativado só após ação explícita: autoplay permitido (playsinline p/ mobile).
+      frame.setAttribute("src", `${embedBase}?autoplay=1&rel=0&playsinline=1`);
+      if (!dialog.open) dialog.showModal();
+      if (closeButton instanceof HTMLElement) closeButton.focus();
+    }
+
+    function closeTrailer(): void {
+      if (!(dialog instanceof HTMLDialogElement)) return;
+      if (dialog.open) dialog.close();
+    }
+
+    openButton.addEventListener("click", openTrailer, { signal });
+    if (closeButton instanceof HTMLElement) {
+      closeButton.addEventListener("click", closeTrailer, { signal });
+    }
+    dialog.addEventListener(
+      "click",
+      (event) => {
+        if (event.target === dialog) closeTrailer();
+      },
+      { signal },
+    );
+    dialog.addEventListener(
+      "close",
+      () => {
+        if (frame instanceof HTMLIFrameElement) frame.removeAttribute("src");
+        if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+        opener = null;
+      },
+      { signal },
+    );
+
+    onPageCleanup(() => {
+      controller.abort();
+      if (dialog.open) dialog.close();
+      if (frame instanceof HTMLIFrameElement) frame.removeAttribute("src");
+      dialog.removeAttribute("data-trailer-bound");
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountTrailerModal);
+</script>

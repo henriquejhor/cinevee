@@ -205,14 +205,21 @@ const pageTitle = preset ? `${preset.title} — CineVee` : "Seção não encontr
   // "Carregar mais" do Explore: GET /api/explore?page=N com os filtros
   // atuais → anexa cards (dedupe por mediaType:id) → atualiza status.
   // Troca de filtro recarrega a página (form GET) — pagination reseta.
-  (function () {
+  function mountExploreMore(): void {
     var button = document.querySelector("[data-explore-more]") as HTMLButtonElement;
     var grid = document.getElementById("explore-grid") as HTMLElement;
     var status = document.querySelector("[data-explore-status]");
     var moreStatus = document.querySelector("[data-explore-more-status]");
     var endNote = document.querySelector("[data-explore-end]");
     var template = document.getElementById("explore-card-template");
-    if (!(button instanceof HTMLButtonElement) || !(grid instanceof HTMLElement)) return;
+    if (
+      !(button instanceof HTMLButtonElement) ||
+      !(grid instanceof HTMLElement) ||
+      button.hasAttribute("data-explore-bound")
+    ) {
+      return;
+    }
+    button.setAttribute("data-explore-bound", "");
 
     var section = button.getAttribute("data-section") ?? "";
     var query = button.getAttribute("data-query") ?? "";
@@ -338,5 +345,7 @@ const pageTitle = preset ? `${preset.title} — CineVee` : "Seção não encontr
           if (moreStatus) moreStatus.textContent = "Não foi possível carregar mais agora. Tente de novo.";
         });
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountExploreMore);
 </script>

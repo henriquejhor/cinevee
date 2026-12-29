@@ -10,8 +10,20 @@
  */
 import type { ContentType } from "../../types/content";
 import { tmdbFetch, TmdbNotFoundError } from "./client";
-import { buildBackdropUrl, buildPosterUrl } from "./image";
-import type { TmdbMovieDetails, TmdbTvDetails } from "./types";
+import { buildBackdropUrl, buildPosterUrl, buildProfileUrl } from "./image";
+import type {
+  TmdbCreator,
+  TmdbCredits,
+  TmdbMovieDetails,
+  TmdbTvDetails,
+} from "./types";
+
+export interface CastMember {
+  id: number;
+  name: string;
+  character?: string;
+  profileUrl?: string;
+}
 
 export interface ContentDetails {
   id: number;
@@ -31,6 +43,9 @@ export interface ContentDetails {
   status?: string;
   seasons?: number;
   episodes?: number;
+  cast: CastMember[];
+  /** Direção (filme) ou criação (série). */
+  creators: string[];
 }
 
 /** Erro amigável quando o título não existe (404 do TMDB ou rota inválida). */
@@ -65,6 +80,65 @@ export function formatRuntime(minutes?: number): string | undefined {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}min`;
 }
 
+const MAX_CAST_MEMBERS = 12;
+
+function normalizeCast(credits?: TmdbCredits): CastMember[] {
+  const raw = credits?.cast;
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const sorted = [...raw].sort((a, b) => {
+    const orderA = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+    const orderB = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+    return orderA - orderB;
+  });
+  const seen = new Set<number>();
+  const out: CastMember[] = [];
+  for (const member of sorted) {
+    if (!member || typeof member.id !== "number" || member.id <= 0 || seen.has(member.id)) {
+      continue;
+    }
+    const name = cleanText(member.name);
+    if (!name) continue;
+    seen.add(member.id);
+    out.push({
+      id: member.id,
+      name,
+      character: cleanText(member.character),
+      profileUrl: buildProfileUrl(member.profile_path, "w185"),
+    });
+    if (out.length >= MAX_CAST_MEMBERS) break;
+  }
+  return out;
+}
+
+function normalizeDirectors(credits?: TmdbCredits): string[] {
+  const crew = credits?.crew;
+  if (!Array.isArray(crew) || crew.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const member of crew) {
+    if (!member || member.job !== "Director") continue;
+    const name = cleanText(member.name);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+function normalizeCreators(createdBy?: TmdbCreator[]): string[] {
+  if (!Array.isArray(createdBy) || createdBy.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const creator of createdBy) {
+    if (!creator) continue;
+    const name = cleanText(creator.name);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
 export function normalizeMovieDetails(movie: TmdbMovieDetails): ContentDetails {
   return {
     id: movie.id,
@@ -87,6 +161,8 @@ export function normalizeMovieDetails(movie: TmdbMovieDetails): ContentDetails {
     genres: (movie.genres ?? []).map((genre) => genre.name),
     tagline: cleanText(movie.tagline),
     status: cleanText(movie.status),
+    cast: normalizeCast(movie.credits),
+    creators: normalizeDirectors(movie.credits),
   };
 }
 
@@ -112,6 +188,8 @@ export function normalizeTvDetails(tv: TmdbTvDetails): ContentDetails {
     status: cleanText(tv.status),
     seasons: cleanNumber(tv.number_of_seasons),
     episodes: cleanNumber(tv.number_of_episodes),
+    cast: normalizeCast(tv.credits),
+    creators: normalizeCreators(tv.created_by),
   };
 }
 
@@ -139,12 +217,12 @@ export async function getContentDetails(
   try {
     if (type === "movie") {
       const movie = await tmdbFetch<TmdbMovieDetails>(`/movie/${id}`, {
-        params: { language: "pt-BR" },
+        params: { language: "pt-BR", append_to_response: "credits" },
       });
       return normalizeMovieDetails(movie);
     }
     const tv = await tmdbFetch<TmdbTvDetails>(`/tv/${id}`, {
-      params: { language: "pt-BR" },
+      params: { language: "pt-BR", append_to_response: "credits" },
     });
     return normalizeTvDetails(tv);
   } catch (error) {

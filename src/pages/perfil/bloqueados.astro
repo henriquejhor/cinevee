@@ -160,12 +160,19 @@ function relativeTime(iso: string): string {
 </Layout>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   // Gestão de bloqueios: unblock remove o card (sem navegar ao perfil).
-  (function () {
+  function mountBlocked(): void {
     var list = document.getElementById("blocked-list") as HTMLElement | null;
     var more = document.getElementById("blocked-more") as HTMLButtonElement | null;
     var moreStatus = document.getElementById("blocked-more-status") as HTMLElement | null;
     var status = document.getElementById("blocked-status") as HTMLElement | null;
+    var pageMain = list || status || more;
+    if (!pageMain || pageMain.hasAttribute("data-blocked-bound")) return;
+    pageMain.setAttribute("data-blocked-bound", "");
+    var controller = new AbortController();
+    var signal = controller.signal;
 
     function announce(message: string, ok: boolean) {
       if (!status) return;
@@ -235,6 +242,11 @@ function relativeTime(iso: string): string {
           }
           announce("Não foi possível desbloquear este usuário.", false);
         });
+    }, { signal: signal });
+
+    onPageCleanup(function () {
+      controller.abort();
+      pageMain?.removeAttribute("data-blocked-bound");
     });
 
     if (more instanceof HTMLButtonElement && list) {
@@ -314,5 +326,7 @@ function relativeTime(iso: string): string {
           });
       });
     }
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountBlocked);
 </script>

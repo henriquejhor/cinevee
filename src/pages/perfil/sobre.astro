@@ -535,6 +535,8 @@ function typeLabel(mediaType: string): string {
 </style>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   // Sobre: favoritos + recomendações sem reload (vanilla JS, sem frameworks).
   // - Adicionar via <dialog> com busca compacta (reutiliza /api/search:
   //   debounce ~300ms, mínimo 2 caracteres, AbortController + sequência
@@ -544,7 +546,7 @@ function typeLabel(mediaType: string): string {
   //   via /api/profile/picks. Posições e contadores atualizados no DOM.
   // - Texto do usuário sempre via textContent/atributos (nunca innerHTML).
   // - Nenhum user_id sai do browser: o backend deriva tudo da sessão.
-  (function () {
+  function mountProfilePicks(): void {
     var POSTER_BASE = "https://image.tmdb.org/t/p/w500";
     var DEBOUNCE_MS = 300;
 
@@ -556,7 +558,14 @@ function typeLabel(mediaType: string): string {
 
     var favSection = document.querySelector('[data-picks-section="favorite"]');
     var recSection = document.querySelector('[data-picks-section="recommendation"]');
-    if (!(favSection instanceof HTMLElement) || !(recSection instanceof HTMLElement)) return;
+    if (
+      !(favSection instanceof HTMLElement) ||
+      !(recSection instanceof HTMLElement) ||
+      favSection.hasAttribute("data-picks-bound")
+    ) {
+      return;
+    }
+    favSection.setAttribute("data-picks-bound", "");
 
     var SECTIONS: Record<PickKind, { root: HTMLElement; doneLabel: string }> = {
       favorite: { root: favSection, doneLabel: "✓ Favorito" },
@@ -1350,5 +1359,14 @@ function typeLabel(mediaType: string): string {
     // Estado inicial: contadores, limites e ordem dos botões.
     updateSection("favorite");
     updateSection("recommendation");
-  })();
+
+    onPageCleanup(function () {
+      if (searchTimer) clearTimeout(searchTimer);
+      if (aborter) aborter.abort();
+      if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
+      if (favSection instanceof HTMLElement) favSection.removeAttribute("data-picks-bound");
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountProfilePicks);
 </script>

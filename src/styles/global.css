@@ -80,6 +80,7 @@
   --cinevee-aurora-c: oklch(0.74 0.11 210 / 0.13);
   --cinevee-dock-offset: calc(1rem + env(safe-area-inset-bottom, 0px));
   --cinevee-poster-ring: oklch(1 0 0 / 0.1);
+  --cinevee-rating-star: oklch(0.82 0.16 82);
   --cinevee-thread-track: oklch(1 0 0 / 0.11);
   --cinevee-thread-glow: oklch(0.72 0.115 300 / 0.45);
 }
@@ -114,6 +115,7 @@ html[data-theme="cinevee-light"] {
   --cinevee-aurora-b: oklch(0.56 0.13 245 / 0.1);
   --cinevee-aurora-c: oklch(0.62 0.1 205 / 0.08);
   --cinevee-poster-ring: oklch(0.2 0.02 280 / 0.14);
+  --cinevee-rating-star: oklch(0.58 0.16 68);
   --cinevee-thread-track: oklch(0.2 0.02 280 / 0.12);
   --cinevee-thread-glow: oklch(0.495 0.21 285 / 0.35);
   scrollbar-color: oklch(0.7 0.016 80) transparent;
@@ -150,7 +152,9 @@ html[data-theme="cinevee-light"] .cinevee-watched-on:hover {
 }
 
 html[data-theme="cinevee-light"] .cinevee-vignette {
-  background: radial-gradient(120% 90% at 50% 20%, transparent 58%, rgb(23 21 31 / 0.2) 100%);
+  background: radial-gradient(120% 90% at 50% 20%, transparent 58%, rgb(23 21 31 / 0.18) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 94%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 94%);
 }
 
 html[data-theme="cinevee-light"] .cinevee-backdrop-aurora {
@@ -159,6 +163,8 @@ html[data-theme="cinevee-light"] .cinevee-backdrop-aurora {
     oklch(0.56 0.18 288 / 0.12),
     transparent 70%
   );
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 96%);
 }
 
 html[data-theme="cinevee-light"] .cinevee-poster-sheen {
@@ -607,6 +613,42 @@ html[data-motion="reduced"]::view-transition-new(*) {
 }
 .cinevee-details-backdrop {
   animation: cinevee-details-backdrop 640ms var(--ease-out-expo) both;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
+}
+.cinevee-backdrop-fade {
+  background: linear-gradient(
+    to top,
+    var(--color-base-100) 0%,
+    color-mix(in oklab, var(--color-base-100) 85%, transparent) 18%,
+    color-mix(in oklab, var(--color-base-100) 42%, transparent) 46%,
+    transparent 78%
+  );
+}
+.cinevee-cast-photo {
+  position: relative;
+}
+.cinevee-cast-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cinevee-poster-ring);
+}
+.cinevee-cast-card {
+  transition: transform var(--dur-fast) var(--ease-tactile);
+}
+.cinevee-cast-card:active {
+  transform: scale(0.97);
+}
+.cinevee-rating-star-on {
+  color: var(--cinevee-rating-star);
+  fill: var(--cinevee-rating-star);
+}
+.cinevee-rating-star-off {
+  color: color-mix(in oklab, var(--color-base-content) 28%, transparent);
+  fill: transparent;
 }
 .cinevee-details-rise {
   animation: cinevee-details-rise 460ms var(--ease-out-expo) both;

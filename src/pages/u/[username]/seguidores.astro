@@ -173,13 +173,20 @@ const pageDescription = profile
   // Lista pública de pessoas: Carregar mais com dedupe por username
   // (mesmo padrão das listas públicas). Texto via textContent (nunca
   // innerHTML). Nenhum UUID no browser.
-  (function () {
+  function mountPeopleList(): void {
     var moreButton = document.querySelector("[data-people-more]") as HTMLButtonElement;
     var grid = document.getElementById("people-grid") as HTMLElement;
     var status = document.querySelector("[data-people-status]");
     var moreStatus = document.querySelector("[data-people-more-status]");
     var template = document.getElementById("person-card-template");
-    if (!(moreButton instanceof HTMLButtonElement) || !(grid instanceof HTMLElement)) return;
+    if (
+      !(moreButton instanceof HTMLButtonElement) ||
+      !(grid instanceof HTMLElement) ||
+      moreButton.hasAttribute("data-people-bound")
+    ) {
+      return;
+    }
+    moreButton.setAttribute("data-people-bound", "");
 
     var username = moreButton.getAttribute("data-username") ?? "";
     var kind = moreButton.getAttribute("data-kind") ?? "followers";
@@ -303,5 +310,7 @@ const pageDescription = profile
           if (moreStatus) moreStatus.textContent = "Não foi possível carregar mais agora. Tente de novo.";
         });
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountPeopleList);
 </script>

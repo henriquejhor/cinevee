@@ -8,7 +8,6 @@ const onLanding = pathname === "/";
 ---
 
 <header
-  transition:persist="cinevee-header"
   class="sticky top-0 z-40 border-b border-base-300/60 bg-base-100/85 backdrop-blur-md"
 >
   <div class="relative mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-1 px-2 sm:justify-center sm:px-6 lg:px-8">
@@ -192,6 +191,7 @@ const onLanding = pathname === "/";
 </header>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
   import {
     getThemePreference,
     isMotionReduced,
@@ -199,112 +199,140 @@ const onLanding = pathname === "/";
     setThemePreference,
   } from "../../lib/motion/preferences";
 
-  // Popover de Preferências Visuais (Tema + Animações)
-  const root = document.querySelector<HTMLElement>("[data-prefs-root]");
-  const trigger = document.getElementById("appheader-prefs-btn") as HTMLButtonElement | null;
-  const popover = document.getElementById("cinevee-prefs-popover") as HTMLElement | null;
+  function mountAppHeader(): void {
+    const header = document.querySelector("header");
+    if (!header || header.hasAttribute("data-header-bound")) return;
+    header.setAttribute("data-header-bound", "");
 
-  if (root && trigger && popover) {
-    const themeBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-theme]")];
-    const motionBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-motion]")];
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    function syncButtons(): void {
-      const currentTheme = getThemePreference();
-      const reduced = isMotionReduced();
+    // Atualiza aria-current no link de apresentação.
+    const onLanding = window.location.pathname === "/";
+    header.querySelectorAll<HTMLAnchorElement>('a[href="/"]').forEach((link) => {
+      if (onLanding) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
 
-      for (const btn of themeBtns) {
-        const on = btn.dataset.setTheme === currentTheme;
-        btn.setAttribute("aria-pressed", String(on));
-        btn.classList.toggle("bg-primary", on);
-        btn.classList.toggle("text-primary-content", on);
-        btn.classList.toggle("text-base-content/70", !on);
+    // Popover de Preferências Visuais (Tema + Animações)
+    const root = header.querySelector<HTMLElement>("[data-prefs-root]");
+    const trigger = header.querySelector<HTMLButtonElement>("#appheader-prefs-btn");
+    const popover = header.querySelector<HTMLElement>("#cinevee-prefs-popover");
+
+    if (root && trigger && popover) {
+      const themeBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-theme]")];
+      const motionBtns = [...popover.querySelectorAll<HTMLButtonElement>("[data-set-motion]")];
+
+      function syncButtons(): void {
+        const currentTheme = getThemePreference();
+        const reduced = isMotionReduced();
+
+        for (const btn of themeBtns) {
+          const on = btn.dataset.setTheme === currentTheme;
+          btn.setAttribute("aria-pressed", String(on));
+          btn.classList.toggle("bg-primary", on);
+          btn.classList.toggle("text-primary-content", on);
+          btn.classList.toggle("text-base-content/70", !on);
+        }
+        for (const btn of motionBtns) {
+          const on = (btn.dataset.setMotion === "reduced") === reduced;
+          btn.setAttribute("aria-pressed", String(on));
+          btn.classList.toggle("bg-primary", on);
+          btn.classList.toggle("text-primary-content", on);
+          btn.classList.toggle("text-base-content/70", !on);
+        }
       }
-      for (const btn of motionBtns) {
-        const on = (btn.dataset.setMotion === "reduced") === reduced;
-        btn.setAttribute("aria-pressed", String(on));
-        btn.classList.toggle("bg-primary", on);
-        btn.classList.toggle("text-primary-content", on);
-        btn.classList.toggle("text-base-content/70", !on);
+
+      function setOpen(open: boolean): void {
+        if (!popover || !trigger) return;
+        popover.dataset.open = open ? "true" : "false";
+        trigger.setAttribute("aria-expanded", String(open));
+        if (open) syncButtons();
       }
-    }
 
-    function setOpen(open: boolean): void {
-      if (!popover || !trigger) return;
-      popover.dataset.open = open ? "true" : "false";
-      trigger.setAttribute("aria-expanded", String(open));
-      if (open) syncButtons();
-    }
+      trigger.addEventListener(
+        "click",
+        () => {
+          setOpen(popover.dataset.open !== "true");
+        },
+        { signal },
+      );
 
-    trigger.addEventListener("click", () => {
-      setOpen(popover.dataset.open !== "true");
-    });
-
-    themeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const value = btn.dataset.setTheme === "cinevee-light" ? "cinevee-light" : "dark";
-        setThemePreference(value);
-        syncButtons();
+      themeBtns.forEach((btn) => {
+        btn.addEventListener(
+          "click",
+          () => {
+            const value = btn.dataset.setTheme === "cinevee-light" ? "cinevee-light" : "dark";
+            setThemePreference(value);
+            syncButtons();
+          },
+          { signal },
+        );
       });
-    });
 
-    motionBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const value = btn.dataset.setMotion === "reduced" ? "reduced" : "full";
-        setMotionPreference(value);
-        syncButtons();
+      motionBtns.forEach((btn) => {
+        btn.addEventListener(
+          "click",
+          () => {
+            const value = btn.dataset.setMotion === "reduced" ? "reduced" : "full";
+            setMotionPreference(value);
+            syncButtons();
+          },
+          { signal },
+        );
       });
-    });
 
-    document.addEventListener("click", (event) => {
-      if (popover.dataset.open !== "true") return;
-      if (!root.contains(event.target as Node)) setOpen(false);
-    });
+      document.addEventListener(
+        "click",
+        (event) => {
+          if (popover.dataset.open !== "true") return;
+          if (!root.contains(event.target as Node)) setOpen(false);
+        },
+        { signal },
+      );
 
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && popover.dataset.open === "true") {
-        setOpen(false);
-        trigger.focus();
-      }
-    });
+      document.addEventListener(
+        "keydown",
+        (event) => {
+          if (event.key === "Escape" && popover.dataset.open === "true") {
+            setOpen(false);
+            trigger.focus();
+          }
+        },
+        { signal },
+      );
 
-    document.addEventListener("astro:before-swap", () => {
-      setOpen(false);
-    });
-
-    document.addEventListener("astro:page-load", () => {
-      const onLanding = window.location.pathname === "/";
-      document.querySelectorAll<HTMLAnchorElement>('header a[href="/"]').forEach((link) => {
-        if (onLanding) link.setAttribute("aria-current", "page");
-        else link.removeAttribute("aria-current");
-      });
       syncButtons();
-    });
+    }
 
-    syncButtons();
+    // Resolvedor discreto de estado de conta: sempre sincroniza nos dois sentidos.
+    const login = header.querySelector<HTMLElement>("#appheader-login");
+    const account = header.querySelector<HTMLElement>("#appheader-account");
+    if (login && account) {
+      fetch("/api/auth/user", { credentials: "same-origin", cache: "no-store", signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (signal.aborted) return;
+          const authed = Boolean(data && data.authenticated === true);
+          login.style.display = authed ? "none" : "";
+          account.style.display = authed ? "" : "none";
+        })
+        .catch(() => {
+          // Aborted ou falha de rede: mantém o estado atual.
+        });
+    }
+
+    onPageCleanup(() => {
+      if (popover && trigger) {
+        popover.dataset.open = "false";
+        trigger.setAttribute("aria-expanded", "false");
+      }
+      controller.abort();
+      header.removeAttribute("data-header-bound");
+    });
   }
 
-  // Resolvedor discreto de estado de conta: sem impacto no SSR/prerender.
-  (function () {
-    var login = document.getElementById("appheader-login") as HTMLElement;
-    var account = document.getElementById("appheader-account") as HTMLElement;
-    if (!login || !account) return;
-
-    fetch("/api/auth/user", { credentials: "same-origin" })
-      .then(function (res) {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then(function (data) {
-        if (!login || !account) return;
-        if (data && data.authenticated === true) {
-          login.style.display = "none";
-          account.style.display = "";
-        }
-      })
-      .catch(function () {
-        // Mantém "Entrar" visível em caso de falha de rede.
-      });
-  })();
+  document.addEventListener("astro:page-load", mountAppHeader);
 </script>
 
 <style>

@@ -51,6 +51,30 @@ export interface TmdbGenre {
   name: string;
 }
 
+export interface TmdbCastMember {
+  id: number;
+  name: string;
+  character?: string;
+  profile_path: string | null;
+  order?: number;
+}
+
+export interface TmdbCrewMember {
+  id: number;
+  name: string;
+  job?: string;
+}
+
+export interface TmdbCredits {
+  cast?: TmdbCastMember[];
+  crew?: TmdbCrewMember[];
+}
+
+export interface TmdbCreator {
+  id: number;
+  name: string;
+}
+
 /** Campos de GET /movie/{id} utilizados pela página de detalhes. */
 export interface TmdbMovieDetails {
   id: number;
@@ -66,6 +90,7 @@ export interface TmdbMovieDetails {
   genres?: TmdbGenre[];
   tagline?: string;
   status?: string;
+  credits?: TmdbCredits;
 }
 
 /** Campos de GET /tv/{id} utilizados pela página de detalhes. */
@@ -85,6 +110,8 @@ export interface TmdbTvDetails {
   status?: string;
   number_of_seasons?: number;
   number_of_episodes?: number;
+  credits?: TmdbCredits;
+  created_by?: TmdbCreator[];
 }
 
 /** Provedor individual em GET /{movie|tv}/{id}/watch/providers. */

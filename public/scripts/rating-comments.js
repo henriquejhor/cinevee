@@ -12,6 +12,8 @@
  */
 (function () {
   "use strict";
+  if (window.__cineveeRatingCommentsInit) return;
+  window.__cineveeRatingCommentsInit = true;
 
   var PAGE_SIZE = 5;
   var MAX_LENGTH = 500;

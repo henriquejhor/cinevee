@@ -1,0 +1,154 @@
+---
+/**
+ * FollowingRatingsSection — avaliações e comentários exclusivamente de
+ * usuários que o viewer logado segue em /titulo/[type]/[id].
+ *
+ * - Deslogado: não renderiza nada (evita poluir a página).
+ * - Logado sem avaliações de seguidos: linha compacta e discreta.
+ * - Logado com avaliações: lista limpa com avatar, nome/@username,
+ *   estrelas adaptativas (--cinevee-rating-star), opinião (se houver)
+ *   e data formatada em pt-BR.
+ */
+import type { FollowingTitleRating } from "../../lib/ratings/followingTitleRatings";
+
+interface Props {
+  authenticated: boolean;
+  items: FollowingTitleRating[];
+}
+
+const { authenticated, items } = Astro.props;
+
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+function formatDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return dateFormatter.format(parsed);
+}
+
+function initialsFor(name: string | null, username: string): string {
+  const base = (name && name.trim()) || username;
+  const parts = base.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0]?.charAt(0) ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? "") : "";
+  return (first + last).toUpperCase() || "?";
+}
+---
+
+{
+  authenticated && (
+    <section
+      aria-labelledby="quem-voce-segue-titulo"
+      class="cinevee-reveal mt-10 max-w-3xl"
+      data-reveal-group
+    >
+      <h2 id="quem-voce-segue-titulo" class="text-xl font-bold tracking-tight">
+        Quem você segue
+      </h2>
+
+      {items.length === 0 ? (
+        <p class="mt-3 rounded-2xl border border-base-300/70 bg-base-200/50 px-4 py-3.5 text-sm text-base-content/70">
+          Ninguém que você segue avaliou este título ainda.
+        </p>
+      ) : (
+        <ul class="mt-4 flex flex-col gap-3">
+          {items.map((item) => {
+            const label = item.displayName ?? `@${item.username}`;
+            const profileHref = `/u/${encodeURIComponent(item.username)}`;
+            const dateLabel = formatDate(item.activityAt);
+            return (
+              <li class="rounded-2xl border border-base-300/70 bg-base-200/60 p-4">
+                <div class="flex items-start gap-3">
+                  <a
+                    href={profileHref}
+                    aria-label={`Ver perfil de ${label}`}
+                    class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-base-300 text-sm font-bold text-base-content/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {item.avatarUrl ? (
+                      <img
+                        src={item.avatarUrl}
+                        alt=""
+                        width="96"
+                        height="96"
+                        loading="lazy"
+                        decoding="async"
+                        class="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span aria-hidden="true">
+                        {initialsFor(item.displayName, item.username)}
+                      </span>
+                    )}
+                  </a>
+
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <a
+                        href={profileHref}
+                        class="min-w-0 truncate text-sm font-semibold text-base-content hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span>{label}</span>
+                        {item.displayName && (
+                          <span class="ml-1.5 font-normal text-base-content/60">
+                            @{item.username}
+                          </span>
+                        )}
+                      </a>
+                      {dateLabel && (
+                        <time
+                          datetime={item.activityAt}
+                          class="shrink-0 text-xs text-base-content/60"
+                        >
+                          {dateLabel}
+                        </time>
+                      )}
+                    </div>
+
+                    <div
+                      class="mt-1.5 flex items-center gap-0.5"
+                      aria-label={`Nota ${item.rating} de 5 estrelas`}
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <svg
+                          aria-hidden="true"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          class={
+                            star <= item.rating
+                              ? "cinevee-rating-star-on"
+                              : "cinevee-rating-star-off"
+                          }
+                          fill="currentColor"
+                          stroke="currentColor"
+                          stroke-width="1.5"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M12 2.5 14.3 9l6.7.1-5.4 4 2 6.5-5.6-3.9-5.6 3.9 2-6.5-5.4-4 6.7-.1L12 2.5Z" />
+                        </svg>
+                      ))}
+                      <span class="ml-1.5 text-xs font-medium tabular-nums text-base-content/70">
+                        {item.rating}/5
+                      </span>
+                    </div>
+
+                    {item.reviewText && (
+                      <p class="mt-2.5 whitespace-pre-wrap break-words text-sm leading-6 text-base-content/85">
+                        {item.reviewText}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}

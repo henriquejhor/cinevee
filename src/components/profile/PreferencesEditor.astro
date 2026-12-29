@@ -88,12 +88,20 @@ const chipOff = "border-base-300 bg-base-200 text-base-content/80";
 <script>
   // Chips multi-select + salvamento via POST /api/profile/preferences.
   // Nenhum user_id sai do browser: o backend deriva da sessão.
-  (function () {
+  function mountPreferencesEditor(): void {
     var form = document.getElementById("prefs-form") as HTMLFormElement;
     var submit = document.getElementById("prefs-submit") as HTMLButtonElement;
     var status = document.getElementById("prefs-status") as HTMLElement;
     var nameInput = document.getElementById("prefs-displayname");
-    if (!(form instanceof HTMLFormElement) || !submit || !status) return;
+    if (
+      !(form instanceof HTMLFormElement) ||
+      !submit ||
+      !status ||
+      form.hasAttribute("data-prefs-bound")
+    ) {
+      return;
+    }
+    form.setAttribute("data-prefs-bound", "");
 
     var ON = ["btn-primary", "border-primary"];
     var OFF = ["border-base-300", "bg-base-200", "text-base-content/80"];
@@ -184,5 +192,7 @@ const chipOff = "border-base-300 bg-base-200 text-base-content/80";
           submit.textContent = original;
         });
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountPreferencesEditor);
 </script>

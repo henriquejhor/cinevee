@@ -111,9 +111,22 @@ try {
 </Layout>
 
 <script>
+  import { onPageCleanup } from "../lib/motion/lifecycle";
+
   // Inbox client-side: sem listeners por card (só 2 botões + mark inicial).
   // Tudo via textContent/createElement (sem HTML cru); badge via evento.
-  (function () {
+  function mountNotificationsPage(): void {
+    var list = document.getElementById("notifications-list") as HTMLElement | null;
+    var markAll = document.getElementById("notifications-mark-all") as HTMLButtonElement | null;
+    var more = document.getElementById("notifications-more") as HTMLButtonElement | null;
+    var moreStatus = document.getElementById("notifications-more-status") as HTMLElement | null;
+    var status = document.getElementById("notifications-status") as HTMLElement | null;
+    var pageMain = list || markAll || status || more;
+    if (!pageMain || pageMain.hasAttribute("data-notifications-bound")) return;
+    pageMain.setAttribute("data-notifications-bound", "");
+    var controller = new AbortController();
+    var signal = controller.signal;
+
     // CDN falhou: remove o <img> quebrado e deixa o fallback visível.
     // Listener único em captura (error não borbulha); sem listener por card.
     document.addEventListener("error", function (event) {
@@ -121,13 +134,12 @@ try {
       if (!(target instanceof HTMLImageElement)) return;
       if (target.getAttribute("data-role") !== "notification-poster") return;
       target.remove();
-    }, true);
+    }, { capture: true, signal: signal });
 
-    var list = document.getElementById("notifications-list") as HTMLElement | null;
-    var markAll = document.getElementById("notifications-mark-all") as HTMLButtonElement | null;
-    var more = document.getElementById("notifications-more") as HTMLButtonElement | null;
-    var moreStatus = document.getElementById("notifications-more-status") as HTMLElement | null;
-    var status = document.getElementById("notifications-status") as HTMLElement | null;
+    onPageCleanup(function () {
+      controller.abort();
+      pageMain?.removeAttribute("data-notifications-bound");
+    });
 
     function announce(message: string) {
       if (status) {
@@ -485,5 +497,7 @@ try {
           });
       });
     }
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountNotificationsPage);
 </script>

@@ -90,7 +90,7 @@ if (Astro.request.method === "POST") {
 
     <GoogleSignIn next={next} />
 
-    <form id="login-form" method="post" action="/entrar" class="mt-6 flex flex-col gap-4" novalidate>
+    <form id="login-form" method="post" action="/entrar" data-astro-reload class="mt-6 flex flex-col gap-4" novalidate>
       <input type="hidden" name="next" value={next} />
 
       <div class="flex flex-col gap-2">
@@ -151,11 +151,12 @@ if (Astro.request.method === "POST") {
 <script>
   // UX apenas: validação básica + estado de loading.
   // A validação real é server-side (Supabase).
-  (function () {
+  function mountLoginForm(): void {
     var form = document.getElementById("login-form") as HTMLFormElement;
     var submit = document.getElementById("login-submit") as HTMLElement;
     var clientError = document.getElementById("login-client-error") as HTMLElement;
-    if (!form || !submit || !(form instanceof HTMLFormElement)) return;
+    if (!form || !submit || !(form instanceof HTMLFormElement) || form.hasAttribute("data-login-bound")) return;
+    form.setAttribute("data-login-bound", "");
 
     form.addEventListener("submit", function (event) {
       var email = document.getElementById("login-email");
@@ -184,5 +185,7 @@ if (Astro.request.method === "POST") {
       submit.setAttribute("disabled", "");
       submit.textContent = "Entrando...";
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountLoginForm);
 </script>

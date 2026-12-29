@@ -64,9 +64,10 @@ const { next } = Astro.props;
 <script>
   import { createSupabaseBrowserClient } from "../../lib/supabase/client";
 
-  (function () {
+  function mountGoogleSignIn(): void {
     var raw = document.getElementById("google-oauth-btn");
-    if (!(raw instanceof HTMLButtonElement)) return;
+    if (!(raw instanceof HTMLButtonElement) || raw.hasAttribute("data-google-bound")) return;
+    raw.setAttribute("data-google-bound", "");
     const btn = raw;
     var label = btn.querySelector("[data-google-label]");
     var errorBox = document.getElementById("google-oauth-error");
@@ -109,5 +110,7 @@ const { next } = Astro.props;
         fail();
       }
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountGoogleSignIn);
 </script>

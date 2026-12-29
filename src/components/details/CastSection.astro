@@ -1,0 +1,158 @@
+---
+/**
+ * CastSection — elenco principal + direção/criação em /titulo/[type]/[id].
+ *
+ * Reutiliza `CarouselRail` (scroll nativo com snap no mobile, setas no
+ * desktop, compatível com ClientRouter e data-motion="reduced").
+ * Se não houver elenco nem direção/criação, nada é renderizado.
+ */
+import type { ContentType } from "../../types/content";
+import type { CastMember } from "../../lib/tmdb/details";
+import CarouselRail from "../home/CarouselRail.astro";
+
+interface Props {
+  cast: CastMember[];
+  creators: string[];
+  type: ContentType;
+}
+
+const { cast, creators, type } = Astro.props;
+const hasCast = cast.length > 0;
+const hasCreators = creators.length > 0;
+const creatorLabel = type === "tv" ? "Criação" : "Direção";
+
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0]?.charAt(0) ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.charAt(0) ?? "") : "";
+  return (first + last).toUpperCase() || "?";
+}
+---
+
+{
+  (hasCast || hasCreators) && (
+    <section
+      aria-labelledby="elenco-titulo"
+      class="cinevee-reveal mt-10"
+      data-reveal-group
+    >
+      <div class="mb-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+        <h2 id="elenco-titulo" class="text-xl font-bold tracking-tight">
+          {hasCast ? "Elenco principal" : creatorLabel}
+        </h2>
+        {hasCreators && (
+          <p class="text-sm text-base-content/70">
+            {hasCast && (
+              <span class="font-medium text-base-content/85">{creatorLabel}: </span>
+            )}
+            <span>{creators.join(", ")}</span>
+          </p>
+        )}
+      </div>
+
+      {hasCast && (
+        <CarouselRail
+          prevLabel="Ver integrantes anteriores do elenco"
+          nextLabel="Ver próximos integrantes do elenco"
+        >
+          {cast.map((person) => {
+            const href = `/buscar?q=${encodeURIComponent(person.name)}&tab=pessoas`;
+            const ariaLabel = person.character
+              ? `${person.name}, como ${person.character}. Buscar no CineVee.`
+              : `${person.name}. Buscar no CineVee.`;
+            return (
+              <div role="listitem" class="w-28 shrink-0 sm:w-32">
+                <a
+                  href={href}
+                  aria-label={ariaLabel}
+                  class="cinevee-cast-card group flex min-h-12 flex-col rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <div class="cinevee-cast-photo aspect-[2/3] w-full overflow-hidden rounded-xl bg-base-200">
+                    {person.profileUrl ? (
+                      <>
+                        <img
+                          src={person.profileUrl}
+                          alt={`Foto de ${person.name}`}
+                          width="185"
+                          height="278"
+                          loading="lazy"
+                          decoding="async"
+                          data-cast-img
+                          class="h-full w-full object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                        />
+                        <span
+                          data-cast-fallback
+                          aria-hidden="true"
+                          hidden
+                          class="h-full w-full items-center justify-center bg-gradient-to-br from-base-200 to-base-300 text-xl font-bold tracking-tight text-base-content/60"
+                        >
+                          {initialsFor(person.name)}
+                        </span>
+                      </>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        class="flex h-full w-full items-center justify-center bg-gradient-to-br from-base-200 to-base-300 text-xl font-bold tracking-tight text-base-content/60"
+                      >
+                        {initialsFor(person.name)}
+                      </span>
+                    )}
+                  </div>
+                  <p class="mt-2 line-clamp-2 text-sm font-semibold leading-snug text-base-content transition-colors group-hover:text-primary">
+                    {person.name}
+                  </p>
+                  {person.character && (
+                    <p class="mt-0.5 line-clamp-2 text-xs leading-snug text-base-content/65">
+                      {person.character}
+                    </p>
+                  )}
+                </a>
+              </div>
+            );
+          })}
+        </CarouselRail>
+      )}
+    </section>
+  )
+}
+
+<script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
+  function mountCastFallbacks(): void {
+    const imgs = document.querySelectorAll<HTMLImageElement>("[data-cast-img]");
+    if (imgs.length === 0) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    function showFallback(img: HTMLImageElement): void {
+      const container = img.parentElement;
+      const fallback = container?.querySelector<HTMLElement>("[data-cast-fallback]");
+      img.remove();
+      if (fallback) {
+        fallback.removeAttribute("hidden");
+        fallback.classList.add("flex");
+      }
+    }
+
+    imgs.forEach((img) => {
+      if (img.complete && img.naturalWidth === 0) {
+        showFallback(img);
+        return;
+      }
+      img.addEventListener(
+        "error",
+        () => showFallback(img),
+        { once: true, signal },
+      );
+    });
+
+    onPageCleanup(() => {
+      controller.abort();
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountCastFallbacks);
+</script>

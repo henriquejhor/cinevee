@@ -11,7 +11,10 @@ import Layout from "../../../layouts/Layout.astro";
 import DetailsHero from "../../../components/details/DetailsHero.astro";
 import TrailerModal from "../../../components/details/TrailerModal.astro";
 import WatchProvidersSection from "../../../components/details/WatchProvidersSection.astro";
+import CastSection from "../../../components/details/CastSection.astro";
+import FollowingRatingsSection from "../../../components/details/FollowingRatingsSection.astro";
 import TitleNotFound from "../../../components/details/TitleNotFound.astro";
+import type { FollowingTitleRating } from "../../../lib/ratings/followingTitleRatings";
 import {
   getContentDetails,
   TitleNotFoundError,
@@ -70,6 +73,8 @@ if (details) {
 let watchlist: { saved: boolean; authenticated: boolean; returnTo: string } | undefined;
 let watched: { watched: boolean; authenticated: boolean; returnTo: string } | undefined;
 let rating: { value: number | null; reviewText: string | null; authenticated: boolean; isWatched: boolean } | undefined;
+let viewerAuthenticated = false;
+let followingRatings: FollowingTitleRating[] = [];
 
 if (details) {
   try {
@@ -80,9 +85,13 @@ if (details) {
     const { getRatingForTitle } = await import(
       "../../../lib/ratings/service"
     );
+    const { getFollowingRatingsForTitle } = await import(
+      "../../../lib/ratings/followingTitleRatings"
+    );
     const session = await getWatchlistSession(Astro.request, Astro.cookies);
     if (session) {
-      const [saved, isWatchedState] = await Promise.all([
+      viewerAuthenticated = true;
+      const [saved, isWatchedState, followed] = await Promise.all([
         isInWatchlist(session, {
           tmdbId: details.id,
           mediaType: details.type,
@@ -91,7 +100,12 @@ if (details) {
           tmdbId: details.id,
           mediaType: details.type,
         }).catch(() => null),
+        getFollowingRatingsForTitle(session.supabase, {
+          tmdbId: details.id,
+          mediaType: details.type,
+        }).catch(() => []),
       ]);
+      followingRatings = followed;
       if (saved !== null) {
         watchlist = { saved, authenticated: true, returnTo: Astro.url.pathname };
       }
@@ -177,6 +191,25 @@ const pageDescription = details?.overview
         <div class="max-w-3xl">
           <WatchProvidersSection availability={availability} failed={watchFailed} />
         </div>
+      )
+    }
+
+    {
+      details && (
+        <CastSection
+          cast={details.cast}
+          creators={details.creators}
+          type={details.type}
+        />
+      )
+    }
+
+    {
+      details && (
+        <FollowingRatingsSection
+          authenticated={viewerAuthenticated}
+          items={followingRatings}
+        />
       )
     }
 

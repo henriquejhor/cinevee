@@ -383,7 +383,7 @@ function initials(name: string): string {
           </a>
         </p>
       </div>
-      <form method="post" action="/api/auth/logout" class="mt-4">
+      <form method="post" action="/api/auth/logout" data-astro-reload class="mt-4">
         <button
           type="submit"
           class="btn btn-outline min-h-12 w-full rounded-full text-base sm:w-auto sm:px-10"
@@ -398,8 +398,10 @@ function initials(name: string): string {
 <script>
   // Identidade: PUT /api/profile/identity. Avatar: POST/DELETE /api/profile/avatar.
   // Nenhum user_id sai do browser: o backend deriva da sessão.
-  (function () {
+  function mountProfileEdit(): void {
     var identityForm = document.getElementById("identity-form") as HTMLFormElement;
+    if (!(identityForm instanceof HTMLFormElement) || identityForm.hasAttribute("data-edit-bound")) return;
+    identityForm.setAttribute("data-edit-bound", "");
     var identitySubmit = document.getElementById("identity-submit") as HTMLElement;
     var identityStatus = document.getElementById("identity-status") as HTMLElement;
     var nameInput = document.getElementById("identity-name") as HTMLInputElement;
@@ -752,5 +754,7 @@ function initials(name: string): string {
           });
       });
     }
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountProfileEdit);
 </script>

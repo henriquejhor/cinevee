@@ -181,13 +181,20 @@ function relativeTime(iso: string | null): string {
 </Layout>
 
 <script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+
   // Gestão de seguidores: remover (2 cliques) e bloquear (2 cliques).
   // Delegation única; sem listeners por linha.
-  (function () {
+  function mountFollowers(): void {
     var list = document.getElementById("followers-list") as HTMLElement | null;
     var more = document.getElementById("followers-more") as HTMLButtonElement | null;
     var moreStatus = document.getElementById("followers-more-status") as HTMLElement | null;
     var status = document.getElementById("followers-status") as HTMLElement | null;
+    var pageMain = list || status || more;
+    if (!pageMain || pageMain.hasAttribute("data-followers-bound")) return;
+    pageMain.setAttribute("data-followers-bound", "");
+    var controller = new AbortController();
+    var signal = controller.signal;
 
     function announce(message: string, ok: boolean) {
       if (!status) return;
@@ -308,6 +315,11 @@ function relativeTime(iso: string | null): string {
           handleBlock(block, cardB, fidB);
         }
       }
+    }, { signal: signal });
+
+    onPageCleanup(function () {
+      controller.abort();
+      pageMain?.removeAttribute("data-followers-bound");
     });
 
     if (more instanceof HTMLButtonElement && list) {
@@ -408,5 +420,7 @@ function relativeTime(iso: string | null): string {
           });
       });
     }
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountFollowers);
 </script>

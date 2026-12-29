@@ -82,7 +82,7 @@ const seriesLine =
 <div>
   {
     details.backdropUrl ? (
-      <div class="relative -mx-4 sm:-mx-6 lg:-mx-8">
+      <div class="pointer-events-none relative -mx-4 overflow-hidden sm:-mx-6 lg:-mx-8">
         <img
           src={details.backdropUrl}
           alt=""
@@ -94,20 +94,15 @@ const seriesLine =
         />
         <div
           aria-hidden="true"
-          class="absolute inset-0 bg-gradient-to-t from-base-100 via-base-100/50 to-transparent"
+          class="cinevee-backdrop-fade absolute inset-0"
         />
         <div aria-hidden="true" class="cinevee-vignette absolute inset-0" />
         <div aria-hidden="true" class="cinevee-backdrop-aurora absolute inset-0" />
-        {/* Faixa de dissolução: o backdrop se dissolve no fundo abaixo da imagem. */}
-        <div
-          aria-hidden="true"
-          class="absolute inset-x-0 top-1/2 -bottom-24 bg-gradient-to-b from-transparent to-base-100 sm:-bottom-28"
-        />
       </div>
     ) : (
       <div
         aria-hidden="true"
-        class="relative -mx-4 flex aspect-video max-h-80 items-center justify-center bg-base-200 sm:-mx-6 lg:-mx-8"
+        class="pointer-events-none relative -mx-4 flex aspect-video max-h-80 items-center justify-center overflow-hidden bg-base-200 sm:-mx-6 lg:-mx-8"
       >
         <svg
           aria-hidden="true"
@@ -124,19 +119,19 @@ const seriesLine =
         </svg>
         <div
           aria-hidden="true"
-          class="absolute inset-0 bg-gradient-to-t from-base-100 via-transparent to-transparent"
+          class="cinevee-backdrop-fade absolute inset-0"
         />
       </div>
     )
   }
 
-  <div class="relative -mt-20 sm:-mt-24">
+  <div class="relative z-10 -mt-20 sm:-mt-24">
     <div class="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-10 lg:grid-cols-[230px_minmax(0,1fr)]">
       {
         details.posterUrl ? (
-          <div class="cinevee-card cinevee-details-rise w-32 shrink-0 rounded-xl shadow-xl sm:w-40 md:w-full">
+          <div class="cinevee-card cinevee-details-rise h-fit w-32 shrink-0 self-start rounded-xl shadow-xl sm:w-40 md:w-full">
             <div
-              class="cinevee-poster"
+              class="cinevee-poster aspect-[2/3] w-full"
               style="--ph: 250"
               transition:name={`poster-${details.type}-${details.id}`}
             >
@@ -154,7 +149,7 @@ const seriesLine =
         ) : (
           <div
             aria-hidden="true"
-            class="cinevee-poster flex w-32 shrink-0 items-center justify-center sm:w-40 md:w-full"
+            class="cinevee-poster flex aspect-[2/3] h-fit w-32 shrink-0 items-center justify-center self-start sm:w-40 md:w-full"
             style="--ph: 250"
           >
             <svg

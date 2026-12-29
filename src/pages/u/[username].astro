@@ -754,7 +754,15 @@ const tabLabel: Record<PublicTab, string> = {
   // Carregar mais em Assistidos/Avaliações (dedupe por mediaType:tmdbId,
   // mesmo padrão do Explore). Texto do usuário via textContent (nunca
   // innerHTML). Nenhum user_id no browser.
-  (function () {
+  function mountPublicProfile(): void {
+    var rootGuard = document.getElementById("follow-button")
+      || document.getElementById("block-button")
+      || document.getElementById("public-share")
+      || document.querySelector("[data-public-more]");
+    if (!(rootGuard instanceof HTMLElement) || rootGuard.hasAttribute("data-public-profile-bound")) {
+      return;
+    }
+    rootGuard.setAttribute("data-public-profile-bound", "");
     // Seguir / deixar de seguir (POST/DELETE /api/follows, sem reload).
     // Deslogado → /entrar?next= (sem follow automático após login).
     // "✓ Seguindo" exige segundo clique ("Deixar de seguir?") para
@@ -1191,7 +1199,9 @@ const tabLabel: Record<PublicTab, string> = {
           if (moreStatus) moreStatus.textContent = "Não foi possível carregar mais agora. Tente de novo.";
         });
     });
-  })();
+  }
+
+  document.addEventListener("astro:page-load", mountPublicProfile);
 </script>
 
 <style>
