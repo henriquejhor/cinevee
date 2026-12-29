@@ -425,6 +425,10 @@ const {
     const displayName = dialog.dataset.displayName ?? "Usuário";
     const autoOpen = dialog.dataset.autoOpen === "true";
 
+    function shouldReduceMotion(): boolean {
+      return isMotionReduced();
+    }
+
     let initialExcluded: string[] = [];
     let initialProviders: string[] = [];
     try {
@@ -483,16 +487,18 @@ const {
     let avoided = new Set<string>(initialExcluded.filter((k) => !favorites.has(k)));
     let filterType: "all" | "movie" | "tv" = "all";
 
-    let slots: (Candidate | null)[] = new Array(GRID_SIZE).fill(null);
+    let slotItems: (Candidate | null)[] = new Array(GRID_SIZE).fill(null);
     const slotBusy = new Set<number>();
     const activeAnimations = new Set<Animation>();
     let buffer: Candidate[] = [];
     let shownKeys = new Set<string>();
     const decodedUrls = new Set<string>();
+    const brokenUrls = new Set<string>();
     const decodePromises = new Map<string, Promise<void>>();
     let nextPage = 1;
     let hasMore = true;
     let isFetching = false;
+    let activeFetchPromise: Promise<void> | null = null;
     let fetchAborter: AbortController | null = null;
     let queryEpoch = 0;
 
@@ -522,21 +528,6 @@ const {
         }
       } catch {
         // Sem history API disponível.
-      }
-    }
-
-    async function flushAndReload(): Promise<void> {
-      if (reloading) return;
-      reloading = true;
-      stripOnboardingParam();
-      if (pendingMutations.size > 0) {
-        await Promise.allSettled([...pendingMutations]);
-      }
-      if (hasSavedChanges && !signal.aborted) {
-        window.location.reload();
-      } else {
-        reloading = false;
-        if (dialog?.open) dialog.close();
       }
     }
 
@@ -578,6 +569,21 @@ const {
         window.localStorage.removeItem(DISCOVERY_STORAGE_KEY);
       } catch {
         // Sem storage disponível.
+      }
+    }
+
+    async function flushAndReload(): Promise<void> {
+      if (reloading) return;
+      reloading = true;
+      stripOnboardingParam();
+      if (pendingMutations.size > 0) {
+        await Promise.allSettled([...pendingMutations]);
+      }
+      if (hasSavedChanges && !signal.aborted) {
+        window.location.reload();
+      } else {
+        reloading = false;
+        if (dialog?.open) dialog.close();
       }
     }
 
@@ -624,8 +630,28 @@ const {
       return `${item.mediaType}:${item.tmdbId}`;
     }
 
+    function isValidCandidate(item: unknown): item is Candidate {
+      if (!item || typeof item !== "object") return false;
+      const c = item as Record<string, unknown>;
+      return (
+        typeof c.tmdbId === "number" &&
+        c.tmdbId > 0 &&
+        (c.mediaType === "movie" || c.mediaType === "tv") &&
+        typeof c.title === "string" &&
+        c.title.trim().length > 0 &&
+        typeof c.posterUrl === "string" &&
+        /^https?:\/\//.test(c.posterUrl) &&
+        !brokenUrls.has(c.posterUrl)
+      );
+    }
+
+    function discardBrokenFromBuffer(url: string): void {
+      brokenUrls.add(url);
+      buffer = buffer.filter((c) => c.posterUrl !== url);
+    }
+
     function ensureImageDecoded(url: string): Promise<void> {
-      if (decodedUrls.has(url)) return Promise.resolve();
+      if (decodedUrls.has(url) || brokenUrls.has(url)) return Promise.resolve();
       const existing = decodePromises.get(url);
       if (existing) return existing;
 
@@ -633,17 +659,23 @@ const {
         const img = new Image();
         img.decoding = "async";
         let settled = false;
-        const done = () => {
+        const timer = setTimeout(() => finish(false), 2500);
+        const finish = (ok: boolean) => {
           if (settled) return;
           settled = true;
-          decodedUrls.add(url);
+          clearTimeout(timer);
+          if (ok) {
+            decodedUrls.add(url);
+          } else {
+            discardBrokenFromBuffer(url);
+          }
           resolve();
         };
-        img.addEventListener("load", done, { once: true });
-        img.addEventListener("error", done, { once: true });
+        img.addEventListener("load", () => finish(img.naturalWidth > 0), { once: true });
+        img.addEventListener("error", () => finish(false), { once: true });
         img.src = url;
         if (typeof img.decode === "function") {
-          img.decode().then(done).catch(done);
+          img.decode().then(() => finish(true)).catch(() => finish(false));
         }
       });
       decodePromises.set(url, promise);
@@ -652,12 +684,14 @@ const {
 
     function preloadImages(items: Candidate[]): void {
       for (const item of items.slice(0, 24)) {
-        void ensureImageDecoded(item.posterUrl);
+        if (!brokenUrls.has(item.posterUrl)) {
+          void ensureImageDecoded(item.posterUrl);
+        }
       }
     }
 
-    function waitDecodeWithCap(url: string, timeoutMs = 260): Promise<void> {
-      if (decodedUrls.has(url)) return Promise.resolve();
+    function waitDecodeWithCap(url: string, timeoutMs = 420): Promise<void> {
+      if (decodedUrls.has(url) || brokenUrls.has(url)) return Promise.resolve();
       return Promise.race([
         ensureImageDecoded(url),
         new Promise<void>((resolve) => setTimer(resolve, timeoutMs)),
@@ -665,6 +699,8 @@ const {
     }
 
     function pullNextCandidate(preferDecoded = true): Candidate | null {
+      // Remove qualquer item cuja imagem tenha falhado antes de retornar.
+      buffer = buffer.filter((c) => isValidCandidate(c));
       if (buffer.length === 0) return null;
       if (preferDecoded) {
         const idx = buffer.findIndex((c) => decodedUrls.has(c.posterUrl));
@@ -758,13 +794,20 @@ const {
       }
     }
 
-    function createPosterLayer(item: Candidate, slotIndex: number): HTMLElement {
-      const layer = document.createElement("div");
-      layer.className = "cal-poster-layer cal-poster-shimmer";
+    function createPosterFace(
+      item: Candidate,
+      slotIndex: number,
+      side: "front" | "back",
+    ): HTMLElement {
+      const face = document.createElement("div");
+      face.className =
+        side === "front"
+          ? "cal-flip-face cal-flip-face--front cal-poster-shimmer"
+          : "cal-flip-face cal-flip-face--back cal-poster-shimmer";
 
       const img = document.createElement("img");
       img.src = item.posterUrl;
-      img.alt = item.title;
+      img.alt = side === "front" ? item.title : "";
       img.width = 342;
       img.height = 513;
       img.loading = "eager";
@@ -773,18 +816,34 @@ const {
       const markReady = () => {
         img.classList.add("cal-img-ready");
         decodedUrls.add(item.posterUrl);
-        layer.classList.remove("cal-poster-shimmer");
+        face.classList.remove("cal-poster-shimmer");
+      };
+      const handleImgError = () => {
+        discardBrokenFromBuffer(item.posterUrl);
+        if (side !== "front") return;
+        if (signal.aborted || !face.isConnected || slotBusy.has(slotIndex)) return;
+        const replacement = pullNextCandidate(true);
+        if (replacement) {
+          void transitionSlot(slotIndex, replacement, false, false);
+        }
       };
       if (decodedUrls.has(item.posterUrl) || (img.complete && img.naturalWidth > 0)) {
         markReady();
       } else {
         img.addEventListener("load", markReady, { once: true });
-        img.addEventListener("error", markReady, { once: true });
+        img.addEventListener("error", handleImgError, { once: true });
       }
 
       const ring = document.createElement("span");
       ring.className = "cal-poster-ring pointer-events-none absolute inset-0 rounded-xl";
       ring.setAttribute("aria-hidden", "true");
+
+      if (side === "back") {
+        face.setAttribute("aria-hidden", "true");
+        face.appendChild(img);
+        face.appendChild(ring);
+        return face;
+      }
 
       const posterBtn = document.createElement("button");
       posterBtn.type = "button";
@@ -834,21 +893,23 @@ const {
         { signal },
       );
 
-      layer.appendChild(posterBtn);
-      layer.appendChild(checkOverlay);
-      layer.appendChild(saveBtn);
-      return layer;
+      face.appendChild(posterBtn);
+      face.appendChild(checkOverlay);
+      face.appendChild(saveBtn);
+      return face;
     }
 
     function createCaptionLayer(item: Candidate): HTMLElement {
       const cap = document.createElement("div");
       cap.className = "cal-caption-layer";
       const titleEl = document.createElement("p");
+      titleEl.dataset.capTitle = "";
       titleEl.className =
         "line-clamp-1 text-xs font-semibold leading-snug text-base-content sm:text-[13px]";
       titleEl.textContent = item.title;
       cap.appendChild(titleEl);
       const yearEl = document.createElement("p");
+      yearEl.dataset.capYear = "";
       yearEl.className = "text-[11px] leading-tight text-base-content/60";
       yearEl.textContent = item.year ? String(item.year) : "\u00a0";
       cap.appendChild(yearEl);
@@ -860,22 +921,34 @@ const {
       slot.className = "cal-slot";
       slot.dataset.slot = String(slotIndex);
 
-      const posterSlot = document.createElement("div");
-      posterSlot.className = "cal-poster-slot";
-      posterSlot.appendChild(createPosterLayer(item, slotIndex));
+      const stage = document.createElement("div");
+      stage.className = "cal-flip-stage";
+
+      const inner = document.createElement("div");
+      inner.className = "cal-flip-inner";
+      inner.appendChild(createPosterFace(item, slotIndex, "front"));
+      stage.appendChild(inner);
 
       const captionSlot = document.createElement("div");
       captionSlot.className = "cal-caption-slot";
       captionSlot.appendChild(createCaptionLayer(item));
 
-      slot.appendChild(posterSlot);
+      slot.appendChild(stage);
       slot.appendChild(captionSlot);
       return slot;
     }
 
+    function updateCaptionText(cap: HTMLElement | null, item: Candidate): void {
+      if (!cap) return;
+      const t = cap.querySelector<HTMLElement>("[data-cap-title]");
+      const y = cap.querySelector<HTMLElement>("[data-cap-year]");
+      if (t) t.textContent = item.title;
+      if (y) y.textContent = item.year ? String(item.year) : "\u00a0";
+    }
+
     function renderSlot(slotIndex: number, animateEnter = false, restoreFocus = false): void {
       if (!gridEl) return;
-      const item = slots[slotIndex];
+      const item = slotItems[slotIndex];
       const existing = gridEl.children[slotIndex] as HTMLElement | undefined;
       const hadFocus =
         restoreFocus || Boolean(existing && existing.contains(document.activeElement));
@@ -892,17 +965,17 @@ const {
       else gridEl.appendChild(next);
 
       if (animateEnter) {
-        const reduced = isMotionReduced();
-        const layer = next.querySelector<HTMLElement>(".cal-poster-layer");
+        const reduced = shouldReduceMotion();
+        const inner = next.querySelector<HTMLElement>(".cal-flip-inner");
         const cap = next.querySelector<HTMLElement>(".cal-caption-layer");
-        if (layer) {
+        if (inner) {
           void runAnim(
-            layer,
+            inner,
             reduced
               ? [{ opacity: 0 }, { opacity: 1 }]
               : [
-                  { transform: "translate3d(0, -10px, 0) scale(1.04)", opacity: 0 },
-                  { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+                  { transform: "rotateY(-18deg) scale(0.95)", opacity: 0.35 },
+                  { transform: "rotateY(0deg) scale(1)", opacity: 1 },
                 ],
             {
               duration: reduced ? 160 : 320,
@@ -916,12 +989,11 @@ const {
             reduced
               ? [{ opacity: 0 }, { opacity: 1 }]
               : [
-                  { transform: "translate3d(0, -4px, 0)", opacity: 0 },
+                  { transform: "translate3d(0, 4px, 0)", opacity: 0 },
                   { transform: "translate3d(0, 0, 0)", opacity: 1 },
                 ],
             {
               duration: reduced ? 160 : 220,
-              delay: reduced ? 0 : 40,
               easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             },
           );
@@ -934,102 +1006,127 @@ const {
       }
     }
 
+    /**
+     * Giro 3D real de 2 faces (~540ms, cubic-bezier(0.22, 1, 0.36, 1)).
+     * Legenda troca no ponto de 90° (zero sobreposição de texto).
+     * Em movimento reduzido: crossfade sequencial limpo (~260ms).
+     */
     async function transitionSlot(
       slotIndex: number,
-      nextItem: Candidate | null,
+      nextItem: Candidate,
       hadFocus: boolean,
+      withPressBeat = true,
     ): Promise<void> {
       if (!gridEl) return;
       const slot = gridEl.children[slotIndex] as HTMLElement | undefined;
-      const posterSlot = slot?.querySelector<HTMLElement>(".cal-poster-slot");
-      const captionSlot = slot?.querySelector<HTMLElement>(".cal-caption-slot");
-      const outPoster = posterSlot?.querySelector<HTMLElement>(".cal-poster-layer");
-      const outCaption = captionSlot?.querySelector<HTMLElement>(".cal-caption-layer");
+      const inner = slot?.querySelector<HTMLElement>(".cal-flip-inner");
+      const front = inner?.querySelector<HTMLElement>(".cal-flip-face--front");
+      const caption = slot?.querySelector<HTMLElement>(".cal-caption-layer") ?? null;
 
-      if (!slot || !posterSlot || !captionSlot || !outPoster || !nextItem) {
-        slots[slotIndex] = nextItem;
-        renderSlot(slotIndex, Boolean(nextItem), hadFocus);
+      if (!slot || !inner || !front) {
+        slotItems[slotIndex] = nextItem;
+        renderSlot(slotIndex, true, hadFocus);
         return;
       }
 
-      const reduced = isMotionReduced();
-      const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+      const reduced = shouldReduceMotion();
+      slotItems[slotIndex] = nextItem;
 
-      slots[slotIndex] = nextItem;
-      outPoster.classList.add("cal-poster-layer--out");
-      const inPoster = createPosterLayer(nextItem, slotIndex);
-      inPoster.classList.add("cal-poster-layer--in");
-      inPoster.style.opacity = "0";
-      posterSlot.appendChild(inPoster);
-
-      let inCaption: HTMLElement | null = null;
-      if (outCaption) {
-        outCaption.classList.add("cal-caption-layer--out");
-        inCaption = createCaptionLayer(nextItem);
-        inCaption.style.opacity = "0";
-        captionSlot.appendChild(inCaption);
+      // Garante nenhuma animação anterior pendente no eixo.
+      for (const a of inner.getAnimations()) a.cancel();
+      if (caption) {
+        for (const a of caption.getAnimations()) a.cancel();
       }
 
-      const posterOutAnim = runAnim(
-        outPoster,
-        reduced
-          ? [{ opacity: 1 }, { opacity: 0 }]
-          : [
-              { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
-              { transform: "translate3d(0, 10px, 0) scale(0.92)", opacity: 0 },
-            ],
-        { duration: reduced ? 160 : 260, easing },
+      // Movimento reduzido: crossfade sequencial limpo (~260ms, sem sobrepor legendas).
+      if (reduced) {
+        try {
+          await Promise.allSettled([
+            runAnim(front, [{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: "ease-out" }),
+            caption
+              ? runAnim(caption, [{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: "ease-out" })
+              : Promise.resolve(),
+          ]);
+          if (signal.aborted || !slot.isConnected) return;
+          const nextFront = createPosterFace(nextItem, slotIndex, "front");
+          front.replaceWith(nextFront);
+          updateCaptionText(caption, nextItem);
+          await Promise.allSettled([
+            runAnim(nextFront, [{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: "ease-out" }),
+            caption
+              ? runAnim(caption, [{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: "ease-out" })
+              : Promise.resolve(),
+          ]);
+          if (hadFocus && !signal.aborted && slot.isConnected) {
+            nextFront.querySelector<HTMLButtonElement>("[data-cal-watch]")?.focus({ preventScroll: true });
+          }
+        } finally {
+          if (front.isConnected) front.style.opacity = "";
+        }
+        return;
+      }
+
+      // Monta o verso com o próximo pôster já decodificado antes de girar.
+      inner.querySelector(".cal-flip-face--back")?.remove();
+      const back = createPosterFace(nextItem, slotIndex, "back");
+      inner.appendChild(back);
+
+      const startScale = withPressBeat ? 0.96 : 1;
+      const flipAnim = runAnim(
+        inner,
+        [
+          { transform: `rotateY(0deg) scale(${startScale})`, offset: 0 },
+          { transform: "rotateY(90deg) scale(1.03)", offset: 0.45 },
+          { transform: "rotateY(180deg) scale(1)", offset: 1 },
+        ],
+        {
+          duration: 540,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        },
       );
 
-      const posterInAnim = runAnim(
-        inPoster,
-        reduced
-          ? [{ opacity: 0 }, { opacity: 1 }]
-          : [
-              { transform: "translate3d(0, -10px, 0) scale(1.04)", opacity: 0 },
-              { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
-            ],
-        { duration: reduced ? 160 : 340, delay: reduced ? 0 : 40, easing },
-      );
+      // Legenda sincronizada com o ponto de 90° (fade-out 180ms → troca → fade-in 220ms).
+      const captionSequence = (async () => {
+        if (!caption) return;
+        await runAnim(
+          caption,
+          [
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
+            { opacity: 0, transform: "translate3d(0, 4px, 0)" },
+          ],
+          { duration: 180, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+        );
+        if (signal.aborted || !slot.isConnected) return;
+        updateCaptionText(caption, nextItem);
+        await runAnim(
+          caption,
+          [
+            { opacity: 0, transform: "translate3d(0, -4px, 0)" },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
+          ],
+          { duration: 220, delay: 80, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+      })();
 
-      const capOutAnim = outCaption
-        ? runAnim(
-            outCaption,
-            reduced
-              ? [{ opacity: 1 }, { opacity: 0 }]
-              : [
-                  { transform: "translate3d(0, 0, 0)", opacity: 1 },
-                  { transform: "translate3d(0, 4px, 0)", opacity: 0 },
-                ],
-            { duration: reduced ? 140 : 160, easing },
-          )
-        : Promise.resolve();
-
-      const capInAnim = inCaption
-        ? runAnim(
-            inCaption,
-            reduced
-              ? [{ opacity: 0 }, { opacity: 1 }]
-              : [
-                  { transform: "translate3d(0, -4px, 0)", opacity: 0 },
-                  { transform: "translate3d(0, 0, 0)", opacity: 1 },
-                ],
-            { duration: reduced ? 160 : 220, delay: reduced ? 0 : 50, easing },
-          )
-        : Promise.resolve();
-
-      await Promise.allSettled([posterOutAnim, posterInAnim, capOutAnim, capInAnim]);
-      if (signal.aborted || !slot.isConnected) return;
-
-      outPoster.remove();
-      inPoster.classList.remove("cal-poster-layer--in");
-      inPoster.style.opacity = "";
-      outCaption?.remove();
-      if (inCaption) inCaption.style.opacity = "";
-
-      if (hadFocus) {
-        const nextFocus = inPoster.querySelector<HTMLButtonElement>("[data-cal-watch]");
-        nextFocus?.focus({ preventScroll: true });
+      try {
+        await Promise.allSettled([flipAnim, captionSequence]);
+      } finally {
+        if (!signal.aborted && slot.isConnected) {
+          // Move o conteúdo do verso para a frente e reseta para 0° de forma invisível.
+          const newFront = createPosterFace(nextItem, slotIndex, "front");
+          front.replaceWith(newFront);
+          back.remove();
+          for (const a of inner.getAnimations()) a.cancel();
+          inner.style.transform = "";
+          if (caption) {
+            for (const a of caption.getAnimations()) a.cancel();
+            caption.style.opacity = "";
+            caption.style.transform = "";
+          }
+          if (hadFocus) {
+            newFront.querySelector<HTMLButtonElement>("[data-cal-watch]")?.focus({ preventScroll: true });
+          }
+        }
       }
     }
 
@@ -1037,8 +1134,10 @@ const {
       if (step2Status) step2Status.textContent = msg;
     }
 
-    async function fetchMoreCandidates(fillEmptySlots = false): Promise<void> {
-      if (isFetching || !hasMore) return;
+    function fetchMoreCandidates(fillEmptySlots = false, broadFallback = false): Promise<void> {
+      if (isFetching && activeFetchPromise) return activeFetchPromise;
+      if (!hasMore && !broadFallback) return Promise.resolve();
+
       isFetching = true;
       const epoch = queryEpoch;
       if (fetchAborter) fetchAborter.abort();
@@ -1046,54 +1145,73 @@ const {
       const localSignal = fetchAborter.signal;
 
       const params = new URLSearchParams();
-      if (favorites.size > 0) params.set("genres", [...favorites].join(","));
-      params.set("mediaType", filterType);
-      params.set("page", String(nextPage));
-      if (shownKeys.size > 0) {
-        params.set("exclude", [...shownKeys].slice(-250).join(","));
+      if (!broadFallback && favorites.size > 0) {
+        params.set("genres", [...favorites].join(","));
+      }
+      params.set("mediaType", broadFallback ? "all" : filterType);
+      params.set("page", String(broadFallback ? 1 : nextPage));
+      const visibleKeys = slotItems
+        .filter((item): item is Candidate => item !== null)
+        .map(keyOf);
+      const excludeList = broadFallback
+        ? visibleKeys
+        : [...shownKeys].slice(-250);
+      if (excludeList.length > 0) {
+        params.set("exclude", excludeList.join(","));
       }
 
-      try {
-        const res = await fetch(`/api/onboarding/candidates?${params.toString()}`, {
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: localSignal,
-        });
-        if (epoch !== queryEpoch || signal.aborted) return;
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as {
-          items?: Candidate[];
-          hasMore?: boolean;
-        };
-        const incoming = Array.isArray(data.items) ? data.items : [];
-        const fresh: Candidate[] = [];
-        for (const item of incoming) {
-          if (!item || !item.posterUrl) continue;
-          const k = keyOf(item);
-          if (shownKeys.has(k)) continue;
-          shownKeys.add(k);
-          fresh.push(item);
-        }
-        buffer.push(...fresh);
-        nextPage += 1;
-        hasMore = data.hasMore === true && incoming.length > 0;
-        preloadImages(fresh);
-        if (errorBox) errorBox.hidden = true;
+      const promise = (async () => {
+        try {
+          const res = await fetch(`/api/onboarding/candidates?${params.toString()}`, {
+            credentials: "same-origin",
+            cache: "no-store",
+            signal: localSignal,
+          });
+          if (epoch !== queryEpoch || signal.aborted) return;
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = (await res.json()) as {
+            items?: unknown[];
+            hasMore?: boolean;
+          };
+          const incoming = Array.isArray(data.items) ? data.items : [];
+          const fresh: Candidate[] = [];
+          for (const raw of incoming) {
+            if (!isValidCandidate(raw)) continue;
+            const k = keyOf(raw);
+            if (visibleKeys.includes(k)) continue;
+            if (!broadFallback && shownKeys.has(k)) continue;
+            shownKeys.add(k);
+            fresh.push(raw);
+          }
+          buffer.push(...fresh);
+          if (!broadFallback) {
+            nextPage += 1;
+            hasMore = data.hasMore === true && incoming.length > 0;
+          }
+          preloadImages(fresh);
+          if (errorBox) errorBox.hidden = true;
 
-        if (fillEmptySlots) {
-          fillVisibleGrid(true);
+          // Sempre preenche slots que eventualmente ainda estejam vazios.
+          if (fillEmptySlots || slotItems.some((s) => s === null)) {
+            fillVisibleGrid(true);
+          }
+        } catch {
+          if (localSignal.aborted || signal.aborted || epoch !== queryEpoch) return;
+          const anyEmpty = slotItems.every((s) => s === null);
+          if (anyEmpty && errorBox) {
+            errorBox.hidden = false;
+            if (gridEl) gridEl.replaceChildren();
+          }
+        } finally {
+          if (epoch === queryEpoch) {
+            isFetching = false;
+            activeFetchPromise = null;
+          }
         }
-      } catch (err) {
-        if (localSignal.aborted || signal.aborted || epoch !== queryEpoch) return;
-        const anyEmpty = slots.every((s) => s === null);
-        if (anyEmpty && errorBox) {
-          errorBox.hidden = false;
-          if (gridEl) gridEl.replaceChildren();
-        }
-        void err;
-      } finally {
-        if (epoch === queryEpoch) isFetching = false;
-      }
+      })();
+
+      activeFetchPromise = promise;
+      return promise;
     }
 
     function fillVisibleGrid(animate = false): void {
@@ -1102,22 +1220,24 @@ const {
         renderSkeletons();
       }
       for (let i = 0; i < GRID_SIZE; i++) {
-        if (slots[i] === null && buffer.length > 0) {
-          slots[i] = pullNextCandidate(true);
-          renderSlot(i, animate);
+        if (slotItems[i] === null) {
+          const candidate = pullNextCandidate(true);
+          if (candidate) {
+            slotItems[i] = candidate;
+            renderSlot(i, animate);
+          }
         }
       }
       if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
-        void fetchMoreCandidates(true);
+        void fetchMoreCandidates(false);
       }
     }
 
     function ensureGridReady(): void {
-      const hasAny = slots.some((s) => s !== null);
+      const hasAny = slotItems.some((s) => s !== null);
       if (hasAny) {
-        if (buffer.length < BUFFER_LOW_WATER && hasMore) {
-          void fetchMoreCandidates(false);
-        }
+        if (slotItems.some((s) => s === null)) fillVisibleGrid(true);
+        else if (buffer.length < BUFFER_LOW_WATER && hasMore) void fetchMoreCandidates(false);
         return;
       }
       resetAndLoadGrid();
@@ -1127,10 +1247,12 @@ const {
       queryEpoch += 1;
       if (fetchAborter) fetchAborter.abort();
       isFetching = false;
+      activeFetchPromise = null;
       nextPage = 1;
       hasMore = true;
       buffer = [];
-      slots = new Array(GRID_SIZE).fill(null);
+      slotItems = new Array(GRID_SIZE).fill(null);
+      slotBusy.clear();
       if (errorBox) errorBox.hidden = true;
       renderSkeletons();
       setStep2Message("");
@@ -1138,67 +1260,95 @@ const {
     }
 
     async function handleCardAction(slotIndex: number, action: "watched" | "saved"): Promise<void> {
-      const item = slots[slotIndex];
+      const item = slotItems[slotIndex];
       if (!item || !gridEl || slotBusy.has(slotIndex)) return;
 
       const slot = gridEl.children[slotIndex] as HTMLElement | undefined;
-      const posterLayer = slot?.querySelector<HTMLElement>(".cal-poster-layer");
-      if (!slot || !posterLayer) return;
+      const inner = slot?.querySelector<HTMLElement>(".cal-flip-inner");
+      const front = inner?.querySelector<HTMLElement>(".cal-flip-face--front");
+      if (!slot || !inner || !front) return;
       slotBusy.add(slotIndex);
       const hadFocus = slot.contains(document.activeElement);
 
-      const entry: HistoryEntry = { action, item, slotIndex };
-      undoStack.push(entry);
-      if (action === "watched") watchedCount += 1;
-      else savedCount += 1;
-      syncTotals();
-      setStep2Message("");
-
-      const endpoint = action === "watched" ? "/api/watched" : "/api/watchlist";
-      const mutation = fetch(endpoint, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tmdbId: item.tmdbId, mediaType: item.mediaType }),
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          hasSavedChanges = true;
-        })
-        .catch(() => {
-          const idx = undoStack.indexOf(entry);
-          if (idx !== -1) undoStack.splice(idx, 1);
-          if (action === "watched") watchedCount = Math.max(0, watchedCount - 1);
-          else savedCount = Math.max(0, savedCount - 1);
-          syncTotals();
-          setStep2Message("Não foi possível salvar esse título agora.");
-        });
-      void trackMutation(mutation);
-
-      // Confirmação discreta sem texto: scrim+check fino (assistido) ou bookmark cheio (lista).
-      posterLayer.dataset.confirm = action;
-      if (action === "saved") {
-        const icon = posterLayer.querySelector<SVGElement>("[data-bookmark-icon]");
-        icon?.setAttribute("fill", "currentColor");
-      }
-
-      const reduced = isMotionReduced();
-      const beatMs = reduced ? 90 : 110;
-      const nextItem = pullNextCandidate(true);
-      const decodeWait = nextItem
-        ? waitDecodeWithCap(nextItem.posterUrl, 240)
-        : Promise.resolve();
-      const beatWait = new Promise<void>((resolve) => setTimer(resolve, beatMs));
-
       try {
-        await Promise.all([decodeWait, beatWait]);
+        // Beat inicial (~90ms): leve afundamento tátil + confirmação discreta sem texto.
+        front.dataset.confirm = action;
+        if (action === "saved") {
+          const icon = front.querySelector<SVGElement>("[data-bookmark-icon]");
+          icon?.setAttribute("fill", "currentColor");
+        }
+
+        const reduced = shouldReduceMotion();
+        const beatAnim = reduced
+          ? new Promise<void>((resolve) => setTimer(resolve, 70))
+          : runAnim(
+              inner,
+              [
+                { transform: "rotateY(0deg) scale(1)" },
+                { transform: "rotateY(0deg) scale(0.96)" },
+              ],
+              { duration: 90, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+            );
+
+        // Busca o próximo item pronto; nunca limpa o card atual antes de ter nextItem válido.
+        let nextItem = pullNextCandidate(true);
+        if (!nextItem) {
+          front.dataset.waiting = "true";
+          await fetchMoreCandidates(false, false);
+          nextItem = pullNextCandidate(true);
+        }
+        if (!nextItem && !hasMore) {
+          await fetchMoreCandidates(false, true);
+          nextItem = pullNextCandidate(true);
+        }
+        delete front.dataset.waiting;
+
+        if (!nextItem) {
+          delete front.dataset.confirm;
+          const icon = front.querySelector<SVGElement>("[data-bookmark-icon]");
+          icon?.setAttribute("fill", "none");
+          for (const a of inner.getAnimations()) a.cancel();
+          inner.style.transform = "";
+          setStep2Message("Carregando mais títulos. Tente novamente em instantes.");
+          return;
+        }
+
+        const entry: HistoryEntry = { action, item, slotIndex };
+        undoStack.push(entry);
+        if (action === "watched") watchedCount += 1;
+        else savedCount += 1;
+        syncTotals();
+        setStep2Message("");
+
+        const endpoint = action === "watched" ? "/api/watched" : "/api/watchlist";
+        const mutation = fetch(endpoint, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tmdbId: item.tmdbId, mediaType: item.mediaType }),
+        })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            hasSavedChanges = true;
+          })
+          .catch(() => {
+            const idx = undoStack.indexOf(entry);
+            if (idx !== -1) undoStack.splice(idx, 1);
+            if (action === "watched") watchedCount = Math.max(0, watchedCount - 1);
+            else savedCount = Math.max(0, savedCount - 1);
+            syncTotals();
+            setStep2Message("Não foi possível salvar esse título agora.");
+          });
+        void trackMutation(mutation);
+
+        await Promise.all([waitDecodeWithCap(nextItem.posterUrl, 420), beatAnim]);
         if (signal.aborted || !slot.isConnected) return;
 
         if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
           void fetchMoreCandidates(false);
         }
 
-        await transitionSlot(slotIndex, nextItem, hadFocus);
+        await transitionSlot(slotIndex, nextItem, hadFocus, true);
       } finally {
         slotBusy.delete(slotIndex);
       }
@@ -1211,9 +1361,9 @@ const {
       else savedCount = Math.max(0, savedCount - 1);
       syncTotals();
 
-      const displaced = slots[last.slotIndex];
+      const displaced = slotItems[last.slotIndex];
       if (displaced) buffer.unshift(displaced);
-      void transitionSlot(last.slotIndex, last.item, false);
+      void transitionSlot(last.slotIndex, last.item, false, false);
       setStep2Message(`Desfeito: ${last.item.title}.`);
 
       const endpoint = last.action === "watched" ? "/api/watched" : "/api/watchlist";
@@ -1235,33 +1385,33 @@ const {
       void trackMutation(undoReq);
     }
 
-    function handleRefreshGrid(): void {
+    async function handleRefreshGrid(): Promise<void> {
       if (!gridEl) return;
-      const reduced = isMotionReduced();
-      for (let i = 0; i < GRID_SIZE; i++) {
-        const current = slots[i];
-        if (current) shownKeys.add(keyOf(current));
+      const reduced = shouldReduceMotion();
+      if (buffer.length < GRID_SIZE && hasMore) {
+        setStep2Message("Buscando novos títulos...");
+        await fetchMoreCandidates(false, false);
       }
-      slots = new Array(GRID_SIZE).fill(null);
+      if (buffer.length < GRID_SIZE && !hasMore) {
+        await fetchMoreCandidates(false, true);
+      }
+      setStep2Message("");
 
-      const populateWave = () => {
-        if (buffer.length < GRID_SIZE && hasMore) {
-          void fetchMoreCandidates(true);
-          return;
-        }
-        for (let i = 0; i < GRID_SIZE; i++) {
-          const delay = reduced ? 0 : Math.min(i * 18, 220);
-          setTimer(() => {
-            slots[i] = pullNextCandidate(true);
-            renderSlot(i, true, false);
-          }, delay);
-        }
-        if (buffer.length < BUFFER_LOW_WATER && hasMore) {
-          void fetchMoreCandidates(false);
-        }
-      };
+      // Nunca apaga um slot antes de ter um substituto pronto para ele.
+      for (let i = 0; i < GRID_SIZE; i++) {
+        const nextItem = pullNextCandidate(true);
+        if (!nextItem) break;
+        const previous = slotItems[i];
+        if (previous) shownKeys.add(keyOf(previous));
+        const delay = reduced ? 0 : Math.min(i * 22, 260);
+        setTimer(() => {
+          void transitionSlot(i, nextItem, false, false);
+        }, delay);
+      }
 
-      populateWave();
+      if (buffer.length < BUFFER_LOW_WATER && hasMore) {
+        void fetchMoreCandidates(false);
+      }
     }
 
     async function savePreferencesAndClose(skipExcluded = false): Promise<void> {
@@ -1290,8 +1440,8 @@ const {
         });
         const res = await trackMutation(req);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        initialExcluded = nextExcluded;
         hasSavedChanges = true;
+        initialExcluded = nextExcluded;
         completed = true;
         persistStatus("completed");
         invalidateDiscoveryCache();
@@ -1415,7 +1565,7 @@ const {
           }
           syncFavUI();
           // Se o usuário mudou os favoritos, o pool do Passo 2 é renovado.
-          slots = new Array(GRID_SIZE).fill(null);
+          slotItems = new Array(GRID_SIZE).fill(null);
           buffer = [];
           nextPage = 1;
           hasMore = true;

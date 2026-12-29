@@ -755,33 +755,49 @@ html[data-theme="cinevee-light"] .cal-dialog::backdrop {
   min-width: 0;
 }
 
-.cal-poster-slot {
+/* Palco 3D: perspectiva sem clipar o giro */
+.cal-flip-stage {
   position: relative;
   aspect-ratio: 2 / 3;
   width: 100%;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  background-color: var(--color-base-200);
+  perspective: 1100px;
+  overflow: visible;
 }
 
-.cal-poster-layer {
+/* Eixo giratório: NUNCA usar overflow:hidden, filter ou clip-path aqui */
+.cal-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.cal-flip-face {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border-radius: 0.75rem;
   overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   background-color: var(--color-base-200);
-  will-change: transform, opacity;
 }
 
-.cal-poster-layer--out {
-  z-index: 1;
+.cal-flip-face--front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
+.cal-flip-face--back {
+  transform: rotateY(180deg) translateZ(1px);
   pointer-events: none;
 }
 
-.cal-poster-layer--in {
-  z-index: 2;
+.cal-flip-face[data-waiting="true"] {
+  opacity: 0.72;
+  transition: opacity 150ms var(--ease-out-quint);
 }
 
 @keyframes cal-shimmer {
@@ -813,9 +829,6 @@ html[data-theme="cinevee-light"] .cal-dialog::backdrop {
   border-radius: 0.75rem;
   overflow: hidden;
 }
-.cal-poster-btn:active {
-  transform: scale(0.985);
-}
 .cal-poster-ring {
   box-shadow: inset 0 0 0 1px var(--cinevee-poster-ring);
   transition: box-shadow 120ms var(--ease-out-quint);
@@ -833,15 +846,15 @@ html[data-theme="cinevee-light"] .cal-dialog::backdrop {
   color: #ffffff;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 110ms var(--ease-out-quint);
+  transition: opacity 80ms var(--ease-out-quint);
 }
 .cal-check-overlay svg {
   filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.55));
 }
-.cal-poster-layer[data-confirm="watched"] .cal-check-overlay {
+.cal-flip-face[data-confirm="watched"] .cal-check-overlay {
   opacity: 1;
 }
-.cal-poster-layer[data-confirm="watched"] .cal-poster-ring {
+.cal-flip-face[data-confirm="watched"] .cal-poster-ring {
   box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-primary) 78%, transparent);
 }
 
@@ -854,7 +867,7 @@ html[data-theme="cinevee-light"] .cal-dialog::backdrop {
     color 140ms var(--ease-out-quint);
 }
 .cal-save-btn:hover,
-.cal-poster-layer[data-confirm="saved"] .cal-save-btn {
+.cal-flip-face[data-confirm="saved"] .cal-save-btn {
   background: var(--color-primary);
   color: var(--color-primary-content);
 }
@@ -869,12 +882,6 @@ html[data-theme="cinevee-light"] .cal-dialog::backdrop {
 }
 .cal-caption-layer {
   will-change: transform, opacity;
-}
-.cal-caption-layer--out {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  pointer-events: none;
 }
 
 html[data-motion="reduced"] .cal-dialog,
