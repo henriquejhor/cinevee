@@ -2,7 +2,7 @@
 import type { ContentItem } from "../../types/content";
 
 interface Props {
-  /** Seções reais já carregadas em getHomeSections() — zero chamadas extras ao TMDB. */
+  /** Seções reais já carregadas em getHomeSections() sem chamadas extras ao TMDB. */
   sections: {
     trending: ContentItem[];
     topRated: ContentItem[];
@@ -117,26 +117,26 @@ const steps = [
   {
     number: 1,
     title: "Caos dos streamings",
-    text: "Dezenas de pôsteres disputando atenção em abas diferentes — antes mesmo de você decidir o clima.",
+    text: "Vários catálogos abertos ao mesmo tempo e você passa meia hora rolando a tela sem dar play em nada.",
   },
   {
     number: 2,
-    title: "Preferências & IA",
-    text: "Em poucos toques, a aurora do CineVee filtra o ruído: o que não combina recua, o que faz sentido ganha foco.",
+    title: "Seu gosto no comando",
+    text: "Você escolhe o clima do momento, os gêneros e pode até escrever o que está procurando. O CineVee filtra tudo isso para você.",
   },
   {
     number: 3,
-    title: "Catálogo real TMDB",
-    text: "Os títulos escolhidos se alinham com dados de verdade: nota, ano e formato — nunca invenções.",
+    title: "Catálogo real",
+    text: "Nada de filme inventado. Cada sugestão vem direto do TMDB com nota, ano, sinopse e onde assistir no Brasil.",
   },
   {
     number: 4,
-    title: "Decisão sem scroll infinito",
-    text: "Poucas escolhas certas, com o porquê de cada uma. Você escolhe em segundos e aperta o play.",
+    title: "Direto ao play",
+    text: "Você recebe 4 recomendações com o motivo de cada uma. Não curtiu alguma? É só trocar na hora por outra opção.",
   },
 ];
 
-// Coordenadas normalizadas (-1..1) do caos 3D — escalam perfeitamente
+// Coordenadas normalizadas (-1..1) do caos 3D, escalam perfeitamente
 // tanto no palco sticky do mobile (300px) quanto no desktop (640px).
 const scatterPositions: { nx: number; ny: number; r: number; rx: number; ry: number; s: number }[] = [
   { nx: -0.78, ny: -0.58, r: -18, rx: 14, ry: 24, s: 0.58 },
@@ -317,7 +317,7 @@ const scatterPositions: { nx: number; ny: number; r: number; rx: number; ry: num
           class="relative z-10 mt-2 hidden items-center justify-between gap-3 border-t border-base-300/60 pt-3 sm:mt-4 sm:flex sm:pt-4"
         >
           <p class="text-xs text-base-content/70 sm:text-sm">
-            Pronto para deixar a IA montar as suas 4 escolhas?
+            Teste agora e receba suas 4 sugestões
           </p>
           <a
             href="/descobrir"
@@ -432,9 +432,9 @@ const scatterPositions: { nx: number; ny: number; r: number; rx: number; ry: num
 
     const stepTitles = [
       "1 / 4 · Caos dos streamings",
-      "2 / 4 · Preferências & IA",
-      "3 / 4 · Catálogo real TMDB",
-      "4 / 4 · Decisão sem scroll infinito",
+      "2 / 4 · Seu gosto no comando",
+      "3 / 4 · Catálogo real",
+      "4 / 4 · Direto ao play",
     ];
 
     const pill = filterTrack ? initSlidingPill(filterTrack) : null;

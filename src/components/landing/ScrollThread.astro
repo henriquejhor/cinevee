@@ -1,6 +1,6 @@
 ---
 /**
- * ScrollThread — caminho luminoso orgânico (SVG curvo) da Landing (/).
+ * ScrollThread: caminho luminoso orgânico (SVG curvo) da Landing (/).
  *
  * - Desenha uma curva Bézier suave com gradiente da aurora conectando
  *   Hero → Como escolhe → Em alta agora → Sua lista → Fechamento.
@@ -12,6 +12,7 @@
 const milestones = [
   { id: "landing-title", label: "Início" },
   { id: "como-funciona", label: "Como escolhe" },
+  { id: "por-dentro", label: "Por dentro" },
   { id: "em-alta-agora", label: "Em alta" },
   { id: "organize-title", label: "Sua lista" },
   { id: "closing-title", label: "Decisão" },
@@ -106,8 +107,8 @@ const milestones = [
       const rootTop = root.getBoundingClientRect().top + window.scrollY;
       // Posições X em onda orgânica S-curve: no mobile mais contida, no desktop ampla.
       const xFactors = mobile
-        ? [0.14, 0.86, 0.14, 0.84, 0.5]
-        : [0.12, 0.88, 0.11, 0.86, 0.5];
+        ? [0.14, 0.86, 0.16, 0.84, 0.16, 0.5]
+        : [0.12, 0.88, 0.14, 0.86, 0.13, 0.5];
 
       const points = nodes.map((node, i) => {
         const id = node.dataset.threadNode;
@@ -202,6 +203,7 @@ const milestones = [
 
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize);
+    document.addEventListener("cinevee:tour-layout", onResize);
     document.addEventListener("visibilitychange", onVisibility);
     const offMotion = onMotionChange((reduced) => {
       if (reduced && rafId) {
@@ -227,6 +229,7 @@ const milestones = [
       }
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", onResize);
+      document.removeEventListener("cinevee:tour-layout", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
       ro?.disconnect();
       offMotion();

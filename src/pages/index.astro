@@ -1,6 +1,6 @@
 ---
 /**
- * / — Landing Page cinematográfica do CineVee (Apresentação).
+ * / | Landing Page cinematográfica do CineVee (Apresentação).
  *
  * SSR: os pôsteres reais vêm do mesmo cache in-memory de 30min de
  * getHomeSections usado pelo /catalogo. Header permite cache
@@ -11,6 +11,8 @@ import Layout from "../layouts/Layout.astro";
 import AppHeader from "../components/navigation/AppHeader.astro";
 import LandingHero from "../components/landing/LandingHero.astro";
 import HowItWorks from "../components/landing/HowItWorks.astro";
+import LandingTour from "../components/LandingTour.astro";
+import LandingSectionNav from "../components/LandingSectionNav.astro";
 import ContentSection from "../components/home/ContentSection.astro";
 import OrganizeShare from "../components/landing/OrganizeShare.astro";
 import LandingClosing from "../components/landing/LandingClosing.astro";
@@ -31,18 +33,22 @@ const trendingIcon = '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>';
 ---
 
 <Layout
-  title="CineVee — Não procure o que assistir. Descubra."
-  description="Questionário rápido, curadoria por IA e dados reais do TMDB: poucas escolhas certas em vez de listas infinitas para rolar."
+  title="CineVee: pare de perder tempo escolhendo o que assistir"
+  description="O CineVee aprende o seu gosto e sugere poucos títulos que realmente combinam com você, explicando o motivo de cada escolha."
   canonicalPath="/"
   image={heroPosters[0]?.posterUrl}
 >
   <AppHeader />
+  <LandingSectionNav />
   <div class="relative overflow-x-clip" data-landing-journey>
     <ScrollThread />
-    <LandingHero posters={heroPosters} />
+    <div id="inicio" class="scroll-mt-16">
+      <LandingHero posters={heroPosters} />
+    </div>
     <main class="relative z-10 mx-auto w-full max-w-7xl px-4 pb-4 sm:px-6 lg:px-8">
       <HowItWorks sections={sections} />
-      <div data-reveal-item data-reveal-variant="depth">
+      <LandingTour items={trending} />
+      <div id="em-alta" class="scroll-mt-20" data-reveal-item data-reveal-variant="depth">
         <ContentSection
           title="Em alta agora"
           items={trending}
@@ -53,7 +59,9 @@ const trendingIcon = '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>';
         />
       </div>
       <OrganizeShare items={organizePosters} />
-      <LandingClosing posters={closingPosters.length >= 3 ? closingPosters : heroPosters} />
+      <div id="comecar" class="scroll-mt-20">
+        <LandingClosing posters={closingPosters.length >= 3 ? closingPosters : heroPosters} />
+      </div>
     </main>
   </div>
   <footer class="relative z-10 mt-14 border-t border-base-300/60 bg-base-100/90">
