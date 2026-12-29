@@ -650,6 +650,165 @@ html[data-motion="reduced"]::view-transition-new(*) {
   color: color-mix(in oklab, var(--color-base-content) 28%, transparent);
   fill: transparent;
 }
+
+/* ---------- Calibração de gosto (modal em 3 passos, flip 3D GPU) ---------- */
+.cal-dialog {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.98);
+  transition:
+    opacity 200ms var(--ease-out-quint),
+    transform 240ms var(--ease-out-expo);
+}
+.cal-dialog[open] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+.cal-dialog::backdrop {
+  background: rgb(5 7 12 / 0.72);
+  backdrop-filter: blur(8px);
+}
+html[data-theme="cinevee-light"] .cal-dialog::backdrop {
+  background: rgb(23 21 31 / 0.42);
+}
+
+.cal-progress-fill {
+  transform-origin: left center;
+  transition: transform 320ms var(--ease-out-expo);
+}
+
+.cal-step-panel[data-active="true"] {
+  animation: cinevee-details-rise 260ms var(--ease-out-expo) both;
+}
+
+.cal-genre-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (min-width: 640px) {
+  .cal-genre-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.cal-genre-chip {
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    border-color 180ms var(--ease-out-quint),
+    background-color 180ms var(--ease-out-quint),
+    color 180ms var(--ease-out-quint);
+}
+.cal-genre-chip:active {
+  transform: scale(0.97);
+}
+.cal-genre-chip[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background-color: color-mix(in oklab, var(--color-primary) 16%, var(--color-base-200));
+  color: var(--color-base-content);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 45%, transparent);
+}
+.cal-genre-chip[data-cal-avoid][aria-pressed="true"] {
+  border-color: var(--color-error);
+  background-color: color-mix(in oklab, var(--color-error) 14%, var(--color-base-200));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-error) 42%, transparent);
+}
+
+@keyframes cal-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-5px, 0, 0); }
+  60% { transform: translate3d(4px, 0, 0); }
+  85% { transform: translate3d(-2px, 0, 0); }
+}
+.cal-shake {
+  animation: cal-shake 280ms var(--ease-out-quint);
+}
+
+.cal-card-stage {
+  perspective: 900px;
+}
+.cal-card-flip {
+  position: relative;
+  transform-style: preserve-3d;
+  transition:
+    transform 220ms var(--ease-out-expo),
+    opacity 180ms var(--ease-out-quint);
+  will-change: transform, opacity;
+}
+.cal-card-flip[data-flip="out"] {
+  transform: rotateY(88deg) scale(0.95);
+  opacity: 0.2;
+}
+.cal-card-flip[data-flip="in-start"] {
+  transform: rotateY(-88deg) scale(0.95);
+  opacity: 0.2;
+  transition: none;
+}
+.cal-card-flip[data-flip="idle"] {
+  transform: rotateY(0deg) scale(1);
+  opacity: 1;
+}
+
+.cal-poster-btn {
+  transition: transform var(--dur-fast) var(--ease-tactile);
+}
+.cal-poster-btn:active {
+  transform: scale(0.96);
+}
+.cal-poster-ring {
+  box-shadow: inset 0 0 0 1px var(--cinevee-poster-ring);
+}
+
+.cal-card-overlay {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out-quint);
+}
+.cal-card-flip[data-flash="watched"] .cal-card-overlay[data-overlay="watched"],
+.cal-card-flip[data-flash="saved"] .cal-card-overlay[data-overlay="saved"] {
+  opacity: 1;
+}
+
+.cal-save-btn {
+  background: rgb(10 12 18 / 0.72);
+  color: #f8fafc;
+  backdrop-filter: blur(8px);
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    background-color 150ms var(--ease-out-quint);
+}
+.cal-save-btn:hover {
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.cal-save-btn:active {
+  transform: scale(0.92);
+}
+
+html[data-motion="reduced"] .cal-dialog,
+html[data-motion="reduced"] .cal-progress-fill,
+html[data-motion="reduced"] .cal-step-panel[data-active="true"],
+html[data-motion="reduced"] .cal-shake {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-motion="reduced"] .cal-card-flip[data-flip="out"],
+html[data-motion="reduced"] .cal-card-flip[data-flip="in-start"] {
+  transform: none;
+  opacity: 0;
+  transition-duration: 120ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .cal-card-flip[data-flip="out"],
+  html:not([data-motion="full"]) .cal-card-flip[data-flip="in-start"] {
+    transform: none;
+    opacity: 0;
+    transition-duration: 120ms;
+  }
+  html:not([data-motion="full"]) .cal-shake,
+  html:not([data-motion="full"]) .cal-step-panel[data-active="true"] {
+    animation: none !important;
+  }
+}
 .cinevee-details-rise {
   animation: cinevee-details-rise 460ms var(--ease-out-expo) both;
 }

@@ -1,0 +1,1233 @@
+---
+/**
+ * TasteCalibrationModal: calibração de gosto do perfil em 3 passos.
+ *
+ * 1. Até 5 gêneros favoritos (salvos localmente por conta para pré-carga e
+ *    alimentação imediata da fila do Passo 2, sem exigir nova migration).
+ * 2. Grid vivo sem limite (4x4 desktop, 3 colunas mobile) com flip 3D GPU
+ *    para marcar Já assisti (/api/watched) ou Quero ver (/api/watchlist),
+ *    buffer com pré-carga de imagens e Desfazer real.
+ * 3. Gêneros que prefere evitar (persistidos em /api/profile/preferences
+ *    preservando displayName e streamingProviders atuais).
+ *
+ * Compatível com ClientRouter (astro:page-load + onPageCleanup),
+ * tema escuro, tema claro quente (cinevee-light) e data-motion="reduced".
+ */
+import { GENRE_OPTIONS } from "../../types/discovery";
+
+interface Props {
+  userId: string;
+  displayName: string;
+  initialExcludedGenres: string[];
+  initialStreamingProviders: string[];
+  autoOpenIfPending?: boolean;
+}
+
+const {
+  userId,
+  displayName,
+  initialExcludedGenres,
+  initialStreamingProviders,
+  autoOpenIfPending = false,
+} = Astro.props;
+---
+
+<dialog
+  data-calibration-dialog
+  data-user-id={userId}
+  data-display-name={displayName}
+  data-initial-excluded={JSON.stringify(initialExcludedGenres)}
+  data-initial-providers={JSON.stringify(initialStreamingProviders)}
+  data-auto-open={autoOpenIfPending ? "true" : "false"}
+  aria-labelledby="cal-modal-title"
+  class="cal-dialog m-auto max-h-[92dvh] w-[calc(100%-1rem)] max-w-4xl overflow-hidden rounded-3xl border border-base-300 bg-base-100 p-0 text-base-content shadow-2xl sm:w-[calc(100%-2rem)]"
+>
+  <div class="flex max-h-[92dvh] flex-col">
+    {/* Barra de progresso discreta de 3 etapas */}
+    <div class="h-1 w-full bg-base-200" aria-hidden="true">
+      <div
+        data-cal-progress
+        class="cal-progress-fill h-full w-full bg-primary"
+        style="transform: scaleX(0.3333)"
+      />
+    </div>
+
+    {/* Cabeçalho fixo */}
+    <div class="flex items-center justify-between gap-2 border-b border-base-300/70 px-4 py-2 sm:px-6">
+      <p data-cal-step-label class="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+        Passo 1 de 3
+      </p>
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          data-cal-later
+          class="hidden min-h-12 cursor-pointer items-center rounded-full px-3 text-sm font-medium text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        >
+          Fazer depois
+        </button>
+        <button
+          type="button"
+          data-cal-close
+          aria-label="Fechar calibração de gosto"
+          class="flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    {/* Corpo com rolagem interna suave */}
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+      {/* PASSO 1: Gêneros favoritos (até 5) */}
+      <section data-cal-step="1" data-active="true" class="cal-step-panel">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="cal-modal-title" class="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Quais gêneros você mais curte?
+          </h2>
+          <span
+            data-cal-fav-count
+            aria-live="polite"
+            class="shrink-0 rounded-full border border-base-300 bg-base-200 px-3 py-1 text-xs font-semibold tabular-nums text-base-content/80"
+          >
+            0/5
+          </span>
+        </div>
+        <p class="mt-2 text-sm text-base-content/70">
+          Escolha até 5 para ajustarmos suas sugestões.
+        </p>
+
+        <div
+          data-cal-fav-grid
+          role="group"
+          aria-label="Gêneros favoritos"
+          class="cal-genre-grid mt-5"
+        >
+          {
+            GENRE_OPTIONS.map((option) => (
+              <button
+                type="button"
+                data-cal-fav={option.value}
+                aria-pressed="false"
+                class="cal-genre-chip flex min-h-12 cursor-pointer items-center justify-center rounded-2xl border border-base-300 bg-base-200/70 px-3 py-2 text-center text-sm font-semibold text-base-content/85 hover:border-base-content/30 hover:bg-base-200"
+              >
+                {option.label}
+              </button>
+            ))
+          }
+        </div>
+
+        <p
+          data-cal-fav-status
+          role="status"
+          aria-live="polite"
+          class="mt-3 min-h-5 text-xs font-medium text-base-content/65"
+        />
+      </section>
+
+      {/* PASSO 2: Grid vivo sem limite com flip 3D */}
+      <section data-cal-step="2" data-active="false" hidden class="cal-step-panel">
+        <h2 class="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Escolha os filmes e séries que você já assistiu
+        </h2>
+        <p class="mt-2 text-sm text-base-content/70">
+          Toque no pôster para marcar como já visto ou no ícone do canto para salvar na sua lista.
+        </p>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Filtrar tipo de título"
+            class="inline-flex rounded-full border border-base-300 bg-base-200/70 p-1"
+          >
+            <button
+              type="button"
+              data-cal-filter="all"
+              aria-pressed="true"
+              class="min-h-12 cursor-pointer rounded-full bg-primary px-4 text-xs font-semibold text-primary-content transition-colors sm:text-sm"
+            >
+              Tudo
+            </button>
+            <button
+              type="button"
+              data-cal-filter="movie"
+              aria-pressed="false"
+              class="min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold text-base-content/75 transition-colors hover:text-base-content sm:text-sm"
+            >
+              Filmes
+            </button>
+            <button
+              type="button"
+              data-cal-filter="tv"
+              aria-pressed="false"
+              class="min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold text-base-content/75 transition-colors hover:text-base-content sm:text-sm"
+            >
+              Séries
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-cal-refresh
+            class="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border border-base-300 bg-base-200/60 px-4 text-xs font-semibold text-base-content/85 transition-colors hover:bg-base-200 sm:text-sm"
+          >
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            Ver outros títulos
+          </button>
+        </div>
+
+        <p
+          data-cal-step2-status
+          role="status"
+          aria-live="polite"
+          class="mt-3 min-h-5 text-xs font-medium text-base-content/70"
+        />
+
+        <div
+          data-cal-grid
+          class="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3 md:grid-cols-4"
+        />
+
+        <div
+          data-cal-error
+          hidden
+          class="mt-4 rounded-2xl border border-base-300 bg-base-200/60 p-5 text-center"
+        >
+          <p class="text-sm font-medium text-base-content/80">
+            Não foi possível carregar mais títulos agora.
+          </p>
+          <button
+            type="button"
+            data-cal-retry
+            class="btn btn-outline mt-3 min-h-12 rounded-full px-6 text-sm"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      </section>
+
+      {/* PASSO 3: Gêneros que prefere evitar */}
+      <section data-cal-step="3" data-active="false" hidden class="cal-step-panel">
+        <h2 class="text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Algum gênero que você não quer receber?
+        </h2>
+        <p class="mt-2 text-sm text-base-content/70">
+          Vamos deixar esses de fora das suas recomendações.
+        </p>
+
+        <div
+          data-cal-avoid-grid
+          role="group"
+          aria-label="Gêneros que prefiro evitar"
+          class="cal-genre-grid mt-5"
+        >
+          {
+            GENRE_OPTIONS.map((option) => (
+              <button
+                type="button"
+                data-cal-avoid={option.value}
+                aria-pressed="false"
+                class="cal-genre-chip flex min-h-12 cursor-pointer items-center justify-center rounded-2xl border border-base-300 bg-base-200/70 px-3 py-2 text-center text-sm font-semibold text-base-content/85 hover:border-base-content/30 hover:bg-base-200"
+              >
+                {option.label}
+              </button>
+            ))
+          }
+        </div>
+
+        <p
+          data-cal-save-status
+          role="status"
+          aria-live="polite"
+          class="mt-4 min-h-5 text-sm font-medium text-base-content/80"
+        />
+      </section>
+
+      {/* Confirmação breve ao concluir */}
+      <section data-cal-done hidden class="py-12 text-center">
+        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <svg
+            aria-hidden="true"
+            width="30"
+            height="30"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </div>
+        <h2 class="mt-4 text-2xl font-extrabold tracking-tight">Tudo pronto</h2>
+        <p class="mx-auto mt-2 max-w-sm text-sm text-base-content/75">
+          Seu gosto foi salvo. As próximas sugestões já vão refletir suas escolhas.
+        </p>
+      </section>
+    </div>
+
+    {/* Rodapé fixo dinâmico */}
+    <div
+      data-cal-footer
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 bg-base-100 px-4 py-3 sm:px-6"
+    >
+      {/* Rodapé Passo 1 */}
+      <div data-cal-footer-step="1" class="flex w-full items-center justify-between gap-2">
+        <button
+          type="button"
+          data-cal-skip-1
+          class="inline-flex min-h-12 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-base-content/70 hover:bg-base-200 hover:text-base-content"
+        >
+          Pular
+        </button>
+        <button
+          type="button"
+          data-cal-next-1
+          class="btn btn-primary min-h-12 rounded-full px-7 text-sm font-semibold"
+        >
+          Avançar
+        </button>
+      </div>
+
+      {/* Rodapé Passo 2 */}
+      <div data-cal-footer-step="2" hidden class="flex w-full flex-wrap items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <p
+            data-cal-totals
+            aria-live="polite"
+            class="text-xs font-semibold tabular-nums text-base-content/80 sm:text-sm"
+          >
+            0 assistidos · 0 na lista
+          </p>
+          <button
+            type="button"
+            data-cal-undo
+            disabled
+            class="inline-flex min-h-12 cursor-pointer items-center rounded-full border border-base-300 px-3.5 text-xs font-semibold text-base-content/80 hover:bg-base-200 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm"
+          >
+            Desfazer
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-cal-back-2
+            class="inline-flex min-h-12 cursor-pointer items-center rounded-full px-3.5 text-sm font-semibold text-base-content/75 hover:bg-base-200"
+          >
+            Voltar
+          </button>
+          <button
+            type="button"
+            data-cal-next-2
+            class="btn btn-primary min-h-12 rounded-full px-6 text-sm font-semibold"
+          >
+            Avançar
+          </button>
+        </div>
+      </div>
+
+      {/* Rodapé Passo 3 */}
+      <div data-cal-footer-step="3" hidden class="flex w-full flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          data-cal-back-3
+          class="inline-flex min-h-12 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-base-content/75 hover:bg-base-200"
+        >
+          Voltar
+        </button>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            data-cal-skip-3
+            class="inline-flex min-h-12 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-base-content/75 hover:bg-base-200"
+          >
+            Pular e concluir
+          </button>
+          <button
+            type="button"
+            data-cal-finish
+            class="btn btn-primary min-h-12 rounded-full px-7 text-sm font-semibold"
+          >
+            Concluir
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import { onPageCleanup } from "../../lib/motion/lifecycle";
+  import { isMotionReduced } from "../../lib/motion/preferences";
+
+  interface Candidate {
+    tmdbId: number;
+    mediaType: "movie" | "tv";
+    title: string;
+    year: number | null;
+    posterUrl: string;
+  }
+
+  interface HistoryEntry {
+    action: "watched" | "saved";
+    item: Candidate;
+    slotIndex: number;
+  }
+
+  const MAX_FAVORITES = 5;
+  const GRID_SIZE = 16;
+  const BUFFER_LOW_WATER = 12;
+  const DISCOVERY_STORAGE_KEY = "cinevee.discovery";
+  const RECOMMENDATIONS_STORAGE_KEY = "cinevee.recommendations";
+
+  function mountTasteCalibration(): void {
+    const dialog = document.querySelector<HTMLDialogElement>("[data-calibration-dialog]");
+    if (!dialog || dialog.hasAttribute("data-cal-bound")) return;
+    dialog.setAttribute("data-cal-bound", "");
+
+    const userId = dialog.dataset.userId ?? "";
+    const displayName = dialog.dataset.displayName ?? "Usuário";
+    const autoOpen = dialog.dataset.autoOpen === "true";
+
+    let initialExcluded: string[] = [];
+    let initialProviders: string[] = [];
+    try {
+      const parsedExcluded = JSON.parse(dialog.dataset.initialExcluded ?? "[]");
+      if (Array.isArray(parsedExcluded)) initialExcluded = parsedExcluded;
+    } catch {
+      initialExcluded = [];
+    }
+    try {
+      const parsedProviders = JSON.parse(dialog.dataset.initialProviders ?? "[]");
+      if (Array.isArray(parsedProviders)) initialProviders = parsedProviders;
+    } catch {
+      initialProviders = [];
+    }
+
+    const STATUS_KEY = `cinevee.onboarding.status.${userId}`;
+    const FAVS_KEY = `cinevee.onboarding.favGenres.${userId}`;
+
+    const progressFill = dialog.querySelector<HTMLElement>("[data-cal-progress]");
+    const stepLabel = dialog.querySelector<HTMLElement>("[data-cal-step-label]");
+    const laterBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-later]");
+    const closeBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-close]");
+    const footer = dialog.querySelector<HTMLElement>("[data-cal-footer]");
+    const donePanel = dialog.querySelector<HTMLElement>("[data-cal-done]");
+
+    const stepPanels = [...dialog.querySelectorAll<HTMLElement>("[data-cal-step]")];
+    const footerPanels = [...dialog.querySelectorAll<HTMLElement>("[data-cal-footer-step]")];
+
+    const favCount = dialog.querySelector<HTMLElement>("[data-cal-fav-count]");
+    const favStatus = dialog.querySelector<HTMLElement>("[data-cal-fav-status]");
+    const favButtons = [...dialog.querySelectorAll<HTMLButtonElement>("[data-cal-fav]")];
+
+    const avoidButtons = [...dialog.querySelectorAll<HTMLButtonElement>("[data-cal-avoid]")];
+    const saveStatus = dialog.querySelector<HTMLElement>("[data-cal-save-status]");
+
+    const gridEl = dialog.querySelector<HTMLElement>("[data-cal-grid]");
+    const errorBox = dialog.querySelector<HTMLElement>("[data-cal-error]");
+    const retryBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-retry]");
+    const step2Status = dialog.querySelector<HTMLElement>("[data-cal-step2-status]");
+    const totalsEl = dialog.querySelector<HTMLElement>("[data-cal-totals]");
+    const undoBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-undo]");
+    const refreshBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-refresh]");
+    const filterButtons = [...dialog.querySelectorAll<HTMLButtonElement>("[data-cal-filter]")];
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    let openedAutomatically = false;
+    let favChanged = false;
+    let favorites = new Set<string>(loadSavedFavorites());
+    let avoided = new Set<string>(initialExcluded.filter((k) => !favorites.has(k)));
+    let filterType: "all" | "movie" | "tv" = "all";
+
+    let slots: (Candidate | null)[] = new Array(GRID_SIZE).fill(null);
+    let buffer: Candidate[] = [];
+    let shownKeys = new Set<string>();
+    let nextPage = 1;
+    let hasMore = true;
+    let isFetching = false;
+    let fetchAborter: AbortController | null = null;
+    let queryEpoch = 0;
+
+    let watchedCount = 0;
+    let savedCount = 0;
+    let undoStack: HistoryEntry[] = [];
+    let activeTimers: ReturnType<typeof setTimeout>[] = [];
+    let opener: HTMLElement | null = null;
+
+    function loadSavedFavorites(): string[] {
+      if (!userId) return [];
+      try {
+        const raw = window.localStorage.getItem(FAVS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed)
+          ? parsed.filter((x): x is string => typeof x === "string").slice(0, MAX_FAVORITES)
+          : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function persistStatus(status: "dismissed" | "completed"): void {
+      if (!userId) return;
+      try {
+        window.localStorage.setItem(STATUS_KEY, status);
+      } catch {
+        // Sem storage disponível: segue sem travar.
+      }
+    }
+
+    function persistFavorites(): void {
+      if (!userId) return;
+      try {
+        window.localStorage.setItem(FAVS_KEY, JSON.stringify([...favorites]));
+      } catch {
+        // Sem storage disponível.
+      }
+    }
+
+    function invalidateDiscoveryCache(): void {
+      try {
+        window.localStorage.removeItem(RECOMMENDATIONS_STORAGE_KEY);
+        window.localStorage.removeItem(DISCOVERY_STORAGE_KEY);
+      } catch {
+        // Sem storage disponível.
+      }
+    }
+
+    function setTimer(fn: () => void, ms: number): void {
+      const id = setTimeout(() => {
+        activeTimers = activeTimers.filter((t) => t !== id);
+        if (signal.aborted) return;
+        fn();
+      }, ms);
+      activeTimers.push(id);
+    }
+
+    function clearTimers(): void {
+      for (const id of activeTimers) clearTimeout(id);
+      activeTimers = [];
+    }
+
+    function keyOf(item: Candidate): string {
+      return `${item.mediaType}:${item.tmdbId}`;
+    }
+
+    function preloadImages(items: Candidate[]): void {
+      for (const item of items.slice(0, 20)) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = item.posterUrl;
+      }
+    }
+
+    function syncFavUI(): void {
+      if (favCount) favCount.textContent = `${favorites.size}/${MAX_FAVORITES}`;
+      for (const btn of favButtons) {
+        const key = btn.dataset.calFav ?? "";
+        btn.setAttribute("aria-pressed", String(favorites.has(key)));
+      }
+    }
+
+    function syncAvoidUI(): void {
+      for (const key of [...avoided]) {
+        if (favorites.has(key)) avoided.delete(key);
+      }
+      for (const btn of avoidButtons) {
+        const key = btn.dataset.calAvoid ?? "";
+        const hiddenByFav = favorites.has(key);
+        btn.hidden = hiddenByFav;
+        btn.setAttribute("aria-pressed", String(!hiddenByFav && avoided.has(key)));
+      }
+    }
+
+    function syncTotals(): void {
+      if (totalsEl) {
+        const wLabel = watchedCount === 1 ? "1 assistido" : `${watchedCount} assistidos`;
+        const sLabel = `${savedCount} na lista`;
+        totalsEl.textContent = `${wLabel} · ${sLabel}`;
+      }
+      if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+    }
+
+    function goToStep(step: number): void {
+      if (donePanel) donePanel.hidden = true;
+      if (footer) footer.hidden = false;
+
+      if (progressFill) {
+        progressFill.style.transform = `scaleX(${step / 3})`;
+      }
+      if (stepLabel) stepLabel.textContent = `Passo ${step} de 3`;
+
+      for (const panel of stepPanels) {
+        const active = Number(panel.dataset.calStep) === step;
+        panel.hidden = !active;
+        panel.dataset.active = active ? "true" : "false";
+      }
+      for (const panel of footerPanels) {
+        panel.hidden = Number(panel.dataset.calFooterStep) !== step;
+      }
+
+      if (step === 2) {
+        ensureGridReady();
+      } else if (step === 3) {
+        syncAvoidUI();
+      }
+    }
+
+    function createSkeletonCard(): HTMLElement {
+      const card = document.createElement("div");
+      card.className = "aspect-[2/3] w-full animate-pulse rounded-xl bg-base-200";
+      card.setAttribute("aria-hidden", "true");
+      return card;
+    }
+
+    function renderSkeletons(): void {
+      if (!gridEl) return;
+      gridEl.replaceChildren();
+      for (let i = 0; i < GRID_SIZE; i++) {
+        gridEl.appendChild(createSkeletonCard());
+      }
+    }
+
+    function buildCardNode(item: Candidate, slotIndex: number): HTMLElement {
+      const stage = document.createElement("div");
+      stage.className = "cal-card-stage";
+      stage.dataset.slot = String(slotIndex);
+
+      const flip = document.createElement("div");
+      flip.className = "cal-card-flip";
+      flip.dataset.flip = "idle";
+
+      const posterBtn = document.createElement("button");
+      posterBtn.type = "button";
+      posterBtn.className =
+        "cal-poster-btn group relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-xl bg-base-200 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+      posterBtn.dataset.calWatch = "";
+      posterBtn.setAttribute(
+        "aria-label",
+        `Marcar ${item.title}${item.year ? ` (${item.year})` : ""} como assistido`,
+      );
+
+      const img = document.createElement("img");
+      img.src = item.posterUrl;
+      img.alt = item.title;
+      img.width = 342;
+      img.height = 513;
+      img.loading = "eager";
+      img.decoding = "async";
+      img.className = "h-full w-full object-cover";
+      posterBtn.appendChild(img);
+
+      const ring = document.createElement("span");
+      ring.className = "cal-poster-ring pointer-events-none absolute inset-0 rounded-xl";
+      ring.setAttribute("aria-hidden", "true");
+      posterBtn.appendChild(ring);
+
+      const scrim = document.createElement("div");
+      scrim.className =
+        "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pb-2 pt-7";
+      const titleEl = document.createElement("p");
+      titleEl.className = "line-clamp-2 text-[11px] font-semibold leading-tight text-white sm:text-xs";
+      titleEl.textContent = item.title;
+      scrim.appendChild(titleEl);
+      if (item.year) {
+        const yearEl = document.createElement("p");
+        yearEl.className = "mt-0.5 text-[10px] font-medium text-white/75";
+        yearEl.textContent = String(item.year);
+        scrim.appendChild(yearEl);
+      }
+      posterBtn.appendChild(scrim);
+
+      const watchedOverlay = document.createElement("div");
+      watchedOverlay.dataset.overlay = "watched";
+      watchedOverlay.setAttribute("aria-hidden", "true");
+      watchedOverlay.className =
+        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 backdrop-blur-[2px]";
+      const watchedBadge = document.createElement("span");
+      watchedBadge.className =
+        "rounded-full bg-success px-2.5 py-1 text-[11px] font-bold text-success-content shadow-md";
+      watchedBadge.textContent = "✓ Já vi";
+      watchedOverlay.appendChild(watchedBadge);
+
+      const savedOverlay = document.createElement("div");
+      savedOverlay.dataset.overlay = "saved";
+      savedOverlay.setAttribute("aria-hidden", "true");
+      savedOverlay.className =
+        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 backdrop-blur-[2px]";
+      const savedBadge = document.createElement("span");
+      savedBadge.className =
+        "rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-content shadow-md";
+      savedBadge.textContent = "+ Na lista";
+      savedOverlay.appendChild(savedBadge);
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.dataset.calSave = "";
+      saveBtn.setAttribute("aria-label", `Salvar ${item.title} na Minha Lista`);
+      saveBtn.title = "Quero ver";
+      saveBtn.className =
+        "absolute right-0 top-0 z-10 flex h-12 w-12 cursor-pointer items-start justify-end p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+      const saveVisual = document.createElement("span");
+      saveVisual.className =
+        "cal-save-btn flex h-8 w-8 items-center justify-center rounded-full shadow-sm";
+      saveVisual.setAttribute("aria-hidden", "true");
+      saveVisual.innerHTML =
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+      saveBtn.appendChild(saveVisual);
+
+      posterBtn.addEventListener(
+        "click",
+        () => handleCardAction(slotIndex, "watched"),
+        { signal },
+      );
+      saveBtn.addEventListener(
+        "click",
+        (event) => {
+          event.stopPropagation();
+          handleCardAction(slotIndex, "saved");
+        },
+        { signal },
+      );
+
+      flip.appendChild(posterBtn);
+      flip.appendChild(watchedOverlay);
+      flip.appendChild(savedOverlay);
+      flip.appendChild(saveBtn);
+      stage.appendChild(flip);
+      return stage;
+    }
+
+    function renderSlot(slotIndex: number, animateIn = false): void {
+      if (!gridEl) return;
+      const item = slots[slotIndex];
+      const existing = gridEl.children[slotIndex] as HTMLElement | undefined;
+      if (!item) {
+        const empty = createSkeletonCard();
+        if (existing) existing.replaceWith(empty);
+        else gridEl.appendChild(empty);
+        return;
+      }
+      const next = buildCardNode(item, slotIndex);
+      if (existing) existing.replaceWith(next);
+      else gridEl.appendChild(next);
+
+      if (animateIn) {
+        const flip = next.querySelector<HTMLElement>(".cal-card-flip");
+        if (flip) {
+          flip.dataset.flip = "in-start";
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              flip.dataset.flip = "idle";
+            });
+          });
+        }
+      }
+    }
+
+    function setStep2Message(msg: string): void {
+      if (step2Status) step2Status.textContent = msg;
+    }
+
+    async function fetchMoreCandidates(fillEmptySlots = false): Promise<void> {
+      if (isFetching || !hasMore) return;
+      isFetching = true;
+      const epoch = queryEpoch;
+      if (fetchAborter) fetchAborter.abort();
+      fetchAborter = new AbortController();
+      const localSignal = fetchAborter.signal;
+
+      const params = new URLSearchParams();
+      if (favorites.size > 0) params.set("genres", [...favorites].join(","));
+      params.set("mediaType", filterType);
+      params.set("page", String(nextPage));
+      if (shownKeys.size > 0) {
+        params.set("exclude", [...shownKeys].slice(-250).join(","));
+      }
+
+      try {
+        const res = await fetch(`/api/onboarding/candidates?${params.toString()}`, {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: localSignal,
+        });
+        if (epoch !== queryEpoch || signal.aborted) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          items?: Candidate[];
+          hasMore?: boolean;
+        };
+        const incoming = Array.isArray(data.items) ? data.items : [];
+        const fresh: Candidate[] = [];
+        for (const item of incoming) {
+          if (!item || !item.posterUrl) continue;
+          const k = keyOf(item);
+          if (shownKeys.has(k)) continue;
+          shownKeys.add(k);
+          fresh.push(item);
+        }
+        buffer.push(...fresh);
+        nextPage += 1;
+        hasMore = data.hasMore === true && incoming.length > 0;
+        preloadImages(fresh);
+        if (errorBox) errorBox.hidden = true;
+
+        if (fillEmptySlots) {
+          fillVisibleGrid(true);
+        }
+      } catch (err) {
+        if (localSignal.aborted || signal.aborted || epoch !== queryEpoch) return;
+        const anyEmpty = slots.every((s) => s === null);
+        if (anyEmpty && errorBox) {
+          errorBox.hidden = false;
+          if (gridEl) gridEl.replaceChildren();
+        }
+        void err;
+      } finally {
+        if (epoch === queryEpoch) isFetching = false;
+      }
+    }
+
+    function fillVisibleGrid(animate = false): void {
+      if (!gridEl) return;
+      if (gridEl.children.length !== GRID_SIZE) {
+        renderSkeletons();
+      }
+      for (let i = 0; i < GRID_SIZE; i++) {
+        if (slots[i] === null && buffer.length > 0) {
+          slots[i] = buffer.shift() ?? null;
+          renderSlot(i, animate);
+        }
+      }
+      if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
+        void fetchMoreCandidates(true);
+      }
+    }
+
+    function ensureGridReady(): void {
+      const hasAny = slots.some((s) => s !== null);
+      if (hasAny) {
+        if (buffer.length < BUFFER_LOW_WATER && hasMore) {
+          void fetchMoreCandidates(false);
+        }
+        return;
+      }
+      resetAndLoadGrid();
+    }
+
+    function resetAndLoadGrid(): void {
+      queryEpoch += 1;
+      if (fetchAborter) fetchAborter.abort();
+      isFetching = false;
+      nextPage = 1;
+      hasMore = true;
+      buffer = [];
+      slots = new Array(GRID_SIZE).fill(null);
+      if (errorBox) errorBox.hidden = true;
+      renderSkeletons();
+      setStep2Message("");
+      void fetchMoreCandidates(true);
+    }
+
+    function replaceSlotWithNext(slotIndex: number): void {
+      const nextItem = buffer.shift() ?? null;
+      slots[slotIndex] = nextItem;
+      renderSlot(slotIndex, true);
+      if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
+        void fetchMoreCandidates(true);
+      }
+    }
+
+    function handleCardAction(slotIndex: number, action: "watched" | "saved"): void {
+      const item = slots[slotIndex];
+      if (!item || !gridEl) return;
+
+      const stage = gridEl.children[slotIndex] as HTMLElement | undefined;
+      const flip = stage?.querySelector<HTMLElement>(".cal-card-flip");
+      if (flip?.dataset.busy === "true") return;
+      if (flip) flip.dataset.busy = "true";
+
+      const entry: HistoryEntry = { action, item, slotIndex };
+      undoStack.push(entry);
+      if (action === "watched") watchedCount += 1;
+      else savedCount += 1;
+      syncTotals();
+      setStep2Message("");
+
+      const endpoint = action === "watched" ? "/api/watched" : "/api/watchlist";
+      fetch(endpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tmdbId: item.tmdbId, mediaType: item.mediaType }),
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        })
+        .catch(() => {
+          const idx = undoStack.indexOf(entry);
+          if (idx !== -1) undoStack.splice(idx, 1);
+          if (action === "watched") watchedCount = Math.max(0, watchedCount - 1);
+          else savedCount = Math.max(0, savedCount - 1);
+          syncTotals();
+          setStep2Message("Não foi possível salvar esse título agora.");
+        });
+
+      const reduced = isMotionReduced();
+      if (flip) flip.dataset.flash = action;
+
+      setTimer(
+        () => {
+          if (flip) flip.dataset.flip = "out";
+          setTimer(
+            () => {
+              replaceSlotWithNext(slotIndex);
+            },
+            reduced ? 120 : 190,
+          );
+        },
+        reduced ? 100 : 160,
+      );
+    }
+
+    function handleUndo(): void {
+      const last = undoStack.pop();
+      if (!last) return;
+      if (last.action === "watched") watchedCount = Math.max(0, watchedCount - 1);
+      else savedCount = Math.max(0, savedCount - 1);
+      syncTotals();
+
+      const displaced = slots[last.slotIndex];
+      if (displaced) buffer.unshift(displaced);
+      slots[last.slotIndex] = last.item;
+      renderSlot(last.slotIndex, true);
+      setStep2Message(`Desfeito: ${last.item.title}.`);
+
+      const endpoint = last.action === "watched" ? "/api/watched" : "/api/watchlist";
+      fetch(endpoint, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tmdbId: last.item.tmdbId,
+          mediaType: last.item.mediaType,
+        }),
+      }).catch(() => {
+        setStep2Message("Não foi possível desfazer no servidor agora.");
+      });
+    }
+
+    function handleRefreshGrid(): void {
+      if (!gridEl) return;
+      const reduced = isMotionReduced();
+      for (let i = 0; i < GRID_SIZE; i++) {
+        const current = slots[i];
+        if (current) shownKeys.add(keyOf(current));
+      }
+      slots = new Array(GRID_SIZE).fill(null);
+
+      const populateWave = () => {
+        if (buffer.length < GRID_SIZE && hasMore) {
+          void fetchMoreCandidates(true);
+          return;
+        }
+        for (let i = 0; i < GRID_SIZE; i++) {
+          const delay = reduced ? 0 : Math.min(i * 18, 220);
+          setTimer(() => {
+            slots[i] = buffer.shift() ?? null;
+            renderSlot(i, true);
+          }, delay);
+        }
+        if (buffer.length < BUFFER_LOW_WATER && hasMore) {
+          void fetchMoreCandidates(false);
+        }
+      };
+
+      populateWave();
+    }
+
+    async function savePreferencesAndClose(skipExcluded = false): Promise<void> {
+      const finishBtn = dialog?.querySelector<HTMLButtonElement>("[data-cal-finish]");
+      const skip3Btn = dialog?.querySelector<HTMLButtonElement>("[data-cal-skip-3]");
+      if (finishBtn) finishBtn.disabled = true;
+      if (skip3Btn) skip3Btn.disabled = true;
+      if (saveStatus) saveStatus.textContent = "Salvando suas preferências...";
+
+      const nextExcluded = skipExcluded
+        ? initialExcluded.filter((k) => !favorites.has(k))
+        : [...avoided].filter((k) => !favorites.has(k));
+
+      persistFavorites();
+
+      try {
+        const res = await fetch("/api/profile/preferences", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            displayName,
+            excludedGenres: nextExcluded,
+            streamingProviders: initialProviders,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        initialExcluded = nextExcluded;
+        persistStatus("completed");
+        invalidateDiscoveryCache();
+
+        for (const panel of stepPanels) panel.hidden = true;
+        if (footer) footer.hidden = true;
+        if (progressFill) progressFill.style.transform = "scaleX(1)";
+        if (stepLabel) stepLabel.textContent = "Concluído";
+        if (donePanel) donePanel.hidden = false;
+
+        document.dispatchEvent(
+          new CustomEvent("cinevee:calibration-updated", {
+            detail: {
+              favorites: [...favorites],
+              excludedGenres: nextExcluded,
+              watchedCount,
+              savedCount,
+            },
+          }),
+        );
+
+        setTimer(() => {
+          if (dialog?.open) dialog.close();
+        }, 950);
+      } catch {
+        if (saveStatus) {
+          saveStatus.textContent = "Não foi possível salvar agora. Tente novamente.";
+        }
+      } finally {
+        if (finishBtn) finishBtn.disabled = false;
+        if (skip3Btn) skip3Btn.disabled = false;
+      }
+    }
+
+    function openModal(isAuto = false): void {
+      if (!dialog) return;
+      openedAutomatically = isAuto;
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (laterBtn) {
+        laterBtn.classList.toggle("hidden", !isAuto);
+        laterBtn.classList.toggle("inline-flex", isAuto);
+      }
+      favorites = new Set(loadSavedFavorites());
+      avoided = new Set(initialExcluded.filter((k) => !favorites.has(k)));
+      watchedCount = 0;
+      savedCount = 0;
+      undoStack = [];
+      favChanged = false;
+      if (favStatus) favStatus.textContent = "";
+      if (saveStatus) saveStatus.textContent = "";
+      syncFavUI();
+      syncAvoidUI();
+      syncTotals();
+      goToStep(1);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function dismissAndClose(): void {
+      if (!dialog) return;
+      let hasStatus = false;
+      try {
+        hasStatus = Boolean(window.localStorage.getItem(STATUS_KEY));
+      } catch {
+        hasStatus = true;
+      }
+      if (openedAutomatically || !hasStatus) {
+        persistStatus("dismissed");
+      }
+      if (favChanged) {
+        persistFavorites();
+        invalidateDiscoveryCache();
+      }
+      if (dialog.open) dialog.close();
+    }
+
+    // Gatilhos externos ("Calibrar meu gosto").
+    document.querySelectorAll<HTMLElement>("[data-calibration-open]").forEach((btn) => {
+      btn.addEventListener("click", () => openModal(false), { signal });
+    });
+
+    // Passo 1: seleção de até 5 gêneros favoritos.
+    favButtons.forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const key = btn.dataset.calFav ?? "";
+          if (!key) return;
+          if (favorites.has(key)) {
+            favorites.delete(key);
+            favChanged = true;
+            if (favStatus) favStatus.textContent = "";
+          } else if (favorites.size >= MAX_FAVORITES) {
+            if (favStatus) favStatus.textContent = "Você já escolheu 5 gêneros favoritos.";
+            if (!isMotionReduced()) {
+              btn.classList.remove("cal-shake");
+              void btn.offsetWidth;
+              btn.classList.add("cal-shake");
+            }
+            return;
+          } else {
+            favorites.add(key);
+            favChanged = true;
+            if (favStatus) favStatus.textContent = "";
+          }
+          syncFavUI();
+          // Se o usuário mudou os favoritos, o pool do Passo 2 é renovado.
+          slots = new Array(GRID_SIZE).fill(null);
+          buffer = [];
+          nextPage = 1;
+          hasMore = true;
+        },
+        { signal },
+      );
+    });
+
+    // Passo 3: gêneros a evitar.
+    avoidButtons.forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const key = btn.dataset.calAvoid ?? "";
+          if (!key || favorites.has(key)) return;
+          if (avoided.has(key)) avoided.delete(key);
+          else avoided.add(key);
+          syncAvoidUI();
+        },
+        { signal },
+      );
+    });
+
+    // Filtros do Passo 2.
+    filterButtons.forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const next = btn.dataset.calFilter;
+          if (next !== "all" && next !== "movie" && next !== "tv") return;
+          if (next === filterType) return;
+          filterType = next;
+          for (const b of filterButtons) {
+            const on = b.dataset.calFilter === filterType;
+            b.setAttribute("aria-pressed", String(on));
+            b.classList.toggle("bg-primary", on);
+            b.classList.toggle("text-primary-content", on);
+            b.classList.toggle("text-base-content/75", !on);
+          }
+          resetAndLoadGrid();
+        },
+        { signal },
+      );
+    });
+
+    refreshBtn?.addEventListener("click", handleRefreshGrid, { signal });
+    retryBtn?.addEventListener("click", resetAndLoadGrid, { signal });
+    undoBtn?.addEventListener("click", handleUndo, { signal });
+
+    dialog.querySelector("[data-cal-skip-1]")?.addEventListener("click", () => goToStep(2), { signal });
+    dialog.querySelector("[data-cal-next-1]")?.addEventListener("click", () => {
+      persistFavorites();
+      goToStep(2);
+    }, { signal });
+    dialog.querySelector("[data-cal-back-2]")?.addEventListener("click", () => goToStep(1), { signal });
+    dialog.querySelector("[data-cal-next-2]")?.addEventListener("click", () => goToStep(3), { signal });
+    dialog.querySelector("[data-cal-back-3]")?.addEventListener("click", () => goToStep(2), { signal });
+    dialog.querySelector("[data-cal-skip-3]")?.addEventListener("click", () => {
+      void savePreferencesAndClose(true);
+    }, { signal });
+    dialog.querySelector("[data-cal-finish]")?.addEventListener("click", () => {
+      void savePreferencesAndClose(false);
+    }, { signal });
+
+    laterBtn?.addEventListener("click", dismissAndClose, { signal });
+    closeBtn?.addEventListener("click", dismissAndClose, { signal });
+
+    dialog.addEventListener(
+      "click",
+      (event) => {
+        if (event.target === dialog) dismissAndClose();
+      },
+      { signal },
+    );
+    dialog.addEventListener(
+      "cancel",
+      (event) => {
+        event.preventDefault();
+        dismissAndClose();
+      },
+      { signal },
+    );
+    dialog.addEventListener(
+      "close",
+      () => {
+        clearTimers();
+        if (fetchAborter) fetchAborter.abort();
+        if (opener && opener.isConnected) opener.focus();
+        opener = null;
+      },
+      { signal },
+    );
+
+    // Abertura automática pós-cadastro (apenas 1 vez por conta neste navegador).
+    if (autoOpen && userId) {
+      let alreadySeen = false;
+      try {
+        alreadySeen = Boolean(window.localStorage.getItem(STATUS_KEY));
+      } catch {
+        alreadySeen = false;
+      }
+      const urlForces = new URLSearchParams(window.location.search).get("onboarding") === "1";
+      if (urlForces || !alreadySeen) {
+        if (urlForces) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("onboarding");
+          window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        }
+        setTimer(() => openModal(true), 260);
+      }
+    }
+
+    onPageCleanup(() => {
+      clearTimers();
+      if (fetchAborter) fetchAborter.abort();
+      controller.abort();
+      if (dialog.open) dialog.close();
+      dialog.removeAttribute("data-cal-bound");
+    });
+  }
+
+  document.addEventListener("astro:page-load", mountTasteCalibration);
+</script>

@@ -13,6 +13,7 @@ import "../../styles/global.css";
 import Layout from "../../layouts/Layout.astro";
 import AppHeader from "../../components/navigation/AppHeader.astro";
 import PreferencesEditor from "../../components/profile/PreferencesEditor.astro";
+import TasteCalibrationModal from "../../components/onboarding/TasteCalibrationModal.astro";
 import { getDisplayName } from "../../lib/supabase/server";
 import { getUserProfile } from "../../lib/profile/service";
 import { EMPTY_PREFERENCES, EMPTY_PRIVACY } from "../../lib/profile/types";
@@ -198,7 +199,16 @@ function initials(name: string): string {
 
       {/* PREFERÊNCIAS */}
       <section aria-labelledby="prefs-title" id="preferencias" class="scroll-mt-24">
-        <h2 id="prefs-title" class="text-xl font-bold tracking-tight">Preferências</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="prefs-title" class="text-xl font-bold tracking-tight">Preferências</h2>
+          <button
+            type="button"
+            data-calibration-open
+            class="btn btn-outline min-h-12 rounded-full px-5 text-sm font-semibold"
+          >
+            Calibrar meu gosto
+          </button>
+        </div>
         <p class="mt-1 text-sm text-base-content/60">
           Usadas nas suas recomendações do Descobrir.
         </p>
@@ -393,6 +403,13 @@ function initials(name: string): string {
       </form>
     </section>
   </main>
+  <TasteCalibrationModal
+    userId={user.id}
+    displayName={displayName}
+    initialExcludedGenres={[...prefs.excludedGenres]}
+    initialStreamingProviders={[...prefs.streamingProviders]}
+    autoOpenIfPending={false}
+  />
 </Layout>
 
 <script>

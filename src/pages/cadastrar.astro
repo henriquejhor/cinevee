@@ -75,7 +75,8 @@ if (Astro.request.method === "POST") {
           "Não foi possível criar sua conta. Tente de novo em instantes.",
         );
       } else if (data.session) {
-        return Astro.redirect(postNext, 303);
+        const dest = postNext === "/perfil" ? "/perfil?onboarding=1" : postNext;
+        return Astro.redirect(dest, 303);
       } else if (data.user) {
         // Confirmação de e-mail exigida pelo projeto Supabase:
         // conta criada, sem sessão ainda.

@@ -10,6 +10,7 @@ import "../styles/global.css";
 import Layout from "../layouts/Layout.astro";
 import AppHeader from "../components/navigation/AppHeader.astro";
 import ProfileShell from "../components/profile/ProfileShell.astro";
+import TasteCalibrationModal from "../components/onboarding/TasteCalibrationModal.astro";
 import { getDisplayName } from "../lib/supabase/server";
 import { getUserProfile } from "../lib/profile/service";
 import { getWatchlistCount, getUserWatchlist } from "../lib/watchlist/service";
@@ -502,16 +503,34 @@ function typeLabel(mediaType: string): string {
 
       {/* Seu gosto — padrões aprendidos das avaliações (TasteProfile). */}
       <section aria-labelledby="overview-taste-title" class="mt-10">
-        <h2 id="overview-taste-title" class="text-xl font-bold tracking-tight">Seu gosto</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="overview-taste-title" class="text-xl font-bold tracking-tight">Seu gosto</h2>
+          {tasteRatedCount > 0 && (
+            <button
+              type="button"
+              data-calibration-open
+              class="btn btn-outline min-h-12 rounded-full px-5 text-sm font-semibold"
+            >
+              Calibrar meu gosto
+            </button>
+          )}
+        </div>
 
         {
           tasteRatedCount === 0 ? (
             <>
-              <p class="mt-1 text-sm text-base-content/60">Seu gosto ainda está começando.</p>
+              <p class="mt-2 text-sm text-base-content/60">Seu gosto ainda está começando.</p>
               <p class="mt-2 max-w-prose text-sm leading-6 text-base-content/75">
-                Depois de avaliar alguns títulos, o CineVee começa a identificar padrões no que você gosta.
+                Calibre seus gêneros e marque títulos que já viu para receber sugestões melhores.
               </p>
-              <p class="mt-4">
+              <p class="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-calibration-open
+                  class="btn btn-primary min-h-12 rounded-full px-6 text-sm font-semibold"
+                >
+                  Calibrar meu gosto
+                </button>
                 <a href="/perfil/assistidos" class="btn btn-outline min-h-12 rounded-full px-6 text-sm font-semibold">
                   Avaliar títulos assistidos
                 </a>
@@ -624,6 +643,13 @@ function typeLabel(mediaType: string): string {
         </div>
       </section>
     </ProfileShell>
+    <TasteCalibrationModal
+      userId={user.id}
+      displayName={displayName}
+      initialExcludedGenres={[...(prefs?.excludedGenres ?? [])]}
+      initialStreamingProviders={[...(prefs?.streamingProviders ?? [])]}
+      autoOpenIfPending={true}
+    />
   </main>
 </Layout>
 
