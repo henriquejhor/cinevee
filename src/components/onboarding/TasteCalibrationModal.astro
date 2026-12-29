@@ -150,13 +150,13 @@ const {
           <div
             role="group"
             aria-label="Filtrar tipo de título"
-            class="inline-flex rounded-full border border-base-300 bg-base-200/70 p-1"
+            class="cal-filter-group inline-flex rounded-full border border-base-300 bg-base-200/70 p-1"
           >
             <button
               type="button"
               data-cal-filter="all"
               aria-pressed="true"
-              class="min-h-12 cursor-pointer rounded-full bg-primary px-4 text-xs font-semibold text-primary-content transition-colors sm:text-sm"
+              class="cal-filter-btn min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
             >
               Tudo
             </button>
@@ -164,7 +164,7 @@ const {
               type="button"
               data-cal-filter="movie"
               aria-pressed="false"
-              class="min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold text-base-content/75 transition-colors hover:text-base-content sm:text-sm"
+              class="cal-filter-btn min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
             >
               Filmes
             </button>
@@ -172,7 +172,7 @@ const {
               type="button"
               data-cal-filter="tv"
               aria-pressed="false"
-              class="min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold text-base-content/75 transition-colors hover:text-base-content sm:text-sm"
+              class="cal-filter-btn min-h-12 cursor-pointer rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-sm"
             >
               Séries
             </button>
@@ -210,7 +210,7 @@ const {
 
         <div
           data-cal-grid
-          class="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3 md:grid-cols-4"
+          class="cal-grid-wrap mt-3 grid grid-cols-3 gap-2.5 sm:gap-3 md:grid-cols-4"
         />
 
         <div
@@ -269,7 +269,7 @@ const {
       </section>
 
       {/* Confirmação breve ao concluir */}
-      <section data-cal-done hidden class="py-12 text-center">
+      <section data-cal-done hidden class="py-10 text-center">
         <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary">
           <svg
             aria-hidden="true"
@@ -289,6 +289,15 @@ const {
         <p class="mx-auto mt-2 max-w-sm text-sm text-base-content/75">
           Seu gosto foi salvo. As próximas sugestões já vão refletir suas escolhas.
         </p>
+        <div class="mt-6">
+          <button
+            type="button"
+            data-cal-done-btn
+            class="btn btn-primary min-h-12 rounded-full px-8 text-sm font-semibold"
+          >
+            Ver meu perfil
+          </button>
+        </div>
       </section>
     </div>
 
@@ -440,6 +449,7 @@ const {
     const closeBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-close]");
     const footer = dialog.querySelector<HTMLElement>("[data-cal-footer]");
     const donePanel = dialog.querySelector<HTMLElement>("[data-cal-done]");
+    const doneBtn = dialog.querySelector<HTMLButtonElement>("[data-cal-done-btn]");
 
     const stepPanels = [...dialog.querySelectorAll<HTMLElement>("[data-cal-step]")];
     const footerPanels = [...dialog.querySelectorAll<HTMLElement>("[data-cal-footer-step]")];
@@ -465,6 +475,10 @@ const {
 
     let openedAutomatically = false;
     let favChanged = false;
+    let hasSavedChanges = false;
+    let reloading = false;
+    let completed = false;
+    const pendingMutations = new Set<Promise<unknown>>();
     let favorites = new Set<string>(loadSavedFavorites());
     let avoided = new Set<string>(initialExcluded.filter((k) => !favorites.has(k)));
     let filterType: "all" | "movie" | "tv" = "all";
@@ -472,6 +486,8 @@ const {
     let slots: (Candidate | null)[] = new Array(GRID_SIZE).fill(null);
     let buffer: Candidate[] = [];
     let shownKeys = new Set<string>();
+    const decodedUrls = new Set<string>();
+    const decodePromises = new Map<string, Promise<void>>();
     let nextPage = 1;
     let hasMore = true;
     let isFetching = false;
@@ -483,6 +499,44 @@ const {
     let undoStack: HistoryEntry[] = [];
     let activeTimers: ReturnType<typeof setTimeout>[] = [];
     let opener: HTMLElement | null = null;
+
+    function trackMutation<T>(promise: Promise<T>): Promise<T> {
+      pendingMutations.add(promise);
+      return promise.finally(() => {
+        pendingMutations.delete(promise);
+      });
+    }
+
+    function stripOnboardingParam(): void {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        if (cleanUrl.searchParams.has("onboarding")) {
+          cleanUrl.searchParams.delete("onboarding");
+          window.history.replaceState(
+            null,
+            "",
+            cleanUrl.pathname + cleanUrl.search + cleanUrl.hash,
+          );
+        }
+      } catch {
+        // Sem history API disponível.
+      }
+    }
+
+    async function flushAndReload(): Promise<void> {
+      if (reloading) return;
+      reloading = true;
+      stripOnboardingParam();
+      if (pendingMutations.size > 0) {
+        await Promise.allSettled([...pendingMutations]);
+      }
+      if (hasSavedChanges && !signal.aborted) {
+        window.location.reload();
+      } else {
+        reloading = false;
+        if (dialog?.open) dialog.close();
+      }
+    }
 
     function loadSavedFavorites(): string[] {
       if (!userId) return [];
@@ -543,11 +597,62 @@ const {
       return `${item.mediaType}:${item.tmdbId}`;
     }
 
-    function preloadImages(items: Candidate[]): void {
-      for (const item of items.slice(0, 20)) {
+    function ensureImageDecoded(url: string): Promise<void> {
+      if (decodedUrls.has(url)) return Promise.resolve();
+      const existing = decodePromises.get(url);
+      if (existing) return existing;
+
+      const promise = new Promise<void>((resolve) => {
         const img = new Image();
         img.decoding = "async";
-        img.src = item.posterUrl;
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          decodedUrls.add(url);
+          resolve();
+        };
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+        img.src = url;
+        if (typeof img.decode === "function") {
+          img.decode().then(done).catch(done);
+        }
+      });
+      decodePromises.set(url, promise);
+      return promise;
+    }
+
+    function preloadImages(items: Candidate[]): void {
+      for (const item of items.slice(0, 24)) {
+        void ensureImageDecoded(item.posterUrl);
+      }
+    }
+
+    function waitDecodeWithCap(url: string, timeoutMs = 260): Promise<void> {
+      if (decodedUrls.has(url)) return Promise.resolve();
+      return Promise.race([
+        ensureImageDecoded(url),
+        new Promise<void>((resolve) => setTimer(resolve, timeoutMs)),
+      ]);
+    }
+
+    function pullNextCandidate(preferDecoded = true): Candidate | null {
+      if (buffer.length === 0) return null;
+      if (preferDecoded) {
+        const idx = buffer.findIndex((c) => decodedUrls.has(c.posterUrl));
+        if (idx !== -1) {
+          const [picked] = buffer.splice(idx, 1);
+          return picked ?? null;
+        }
+      }
+      return buffer.shift() ?? null;
+    }
+
+    function syncFilterButtons(): void {
+      for (const b of filterButtons) {
+        const on = b.dataset.calFilter === filterType;
+        b.setAttribute("aria-pressed", String(on));
       }
     }
 
@@ -607,7 +712,7 @@ const {
 
     function createSkeletonCard(): HTMLElement {
       const card = document.createElement("div");
-      card.className = "aspect-[2/3] w-full animate-pulse rounded-xl bg-base-200";
+      card.className = "cal-poster-shimmer aspect-[2/3] w-full rounded-xl";
       card.setAttribute("aria-hidden", "true");
       return card;
     }
@@ -620,45 +725,46 @@ const {
       }
     }
 
-    function buildCardNode(item: Candidate, slotIndex: number): HTMLElement {
-      const stage = document.createElement("div");
-      stage.className = "cal-card-stage";
-      stage.dataset.slot = String(slotIndex);
-
-      const flip = document.createElement("div");
-      flip.className = "cal-card-flip";
-      flip.dataset.flip = "idle";
-
-      const posterBtn = document.createElement("button");
-      posterBtn.type = "button";
-      posterBtn.className =
-        "cal-poster-btn group relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-xl bg-base-200 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
-      posterBtn.dataset.calWatch = "";
-      posterBtn.setAttribute(
-        "aria-label",
-        `Marcar ${item.title}${item.year ? ` (${item.year})` : ""} como assistido`,
-      );
+    function createPosterFace(
+      item: Candidate,
+      slotIndex: number,
+      interactive: boolean,
+    ): HTMLElement {
+      const face = document.createElement("div");
+      face.className = interactive
+        ? "cal-face cal-face-front cal-poster-shimmer"
+        : "cal-face cal-face-back cal-poster-shimmer";
 
       const img = document.createElement("img");
       img.src = item.posterUrl;
-      img.alt = item.title;
+      img.alt = interactive ? item.title : "";
       img.width = 342;
       img.height = 513;
       img.loading = "eager";
       img.decoding = "async";
-      img.className = "h-full w-full object-cover";
-      posterBtn.appendChild(img);
+      img.className = "cal-poster-img h-full w-full object-cover";
+      const markReady = () => {
+        img.classList.add("cal-img-ready");
+        decodedUrls.add(item.posterUrl);
+        face.classList.remove("cal-poster-shimmer");
+      };
+      if (decodedUrls.has(item.posterUrl) || (img.complete && img.naturalWidth > 0)) {
+        markReady();
+      } else {
+        img.addEventListener("load", markReady, { once: true });
+        img.addEventListener("error", markReady, { once: true });
+      }
 
       const ring = document.createElement("span");
       ring.className = "cal-poster-ring pointer-events-none absolute inset-0 rounded-xl";
       ring.setAttribute("aria-hidden", "true");
-      posterBtn.appendChild(ring);
 
       const scrim = document.createElement("div");
       scrim.className =
         "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pb-2 pt-7";
       const titleEl = document.createElement("p");
-      titleEl.className = "line-clamp-2 text-[11px] font-semibold leading-tight text-white sm:text-xs";
+      titleEl.className =
+        "line-clamp-2 text-[11px] font-semibold leading-tight text-white sm:text-xs";
       titleEl.textContent = item.title;
       scrim.appendChild(titleEl);
       if (item.year) {
@@ -667,13 +773,33 @@ const {
         yearEl.textContent = String(item.year);
         scrim.appendChild(yearEl);
       }
+
+      if (!interactive) {
+        face.setAttribute("aria-hidden", "true");
+        face.appendChild(img);
+        face.appendChild(ring);
+        face.appendChild(scrim);
+        return face;
+      }
+
+      const posterBtn = document.createElement("button");
+      posterBtn.type = "button";
+      posterBtn.className =
+        "cal-poster-btn relative cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary";
+      posterBtn.dataset.calWatch = "";
+      posterBtn.setAttribute(
+        "aria-label",
+        `Marcar ${item.title}${item.year ? ` (${item.year})` : ""} como assistido`,
+      );
+      posterBtn.appendChild(img);
+      posterBtn.appendChild(ring);
       posterBtn.appendChild(scrim);
 
       const watchedOverlay = document.createElement("div");
       watchedOverlay.dataset.overlay = "watched";
       watchedOverlay.setAttribute("aria-hidden", "true");
       watchedOverlay.className =
-        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 backdrop-blur-[2px]";
+        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55";
       const watchedBadge = document.createElement("span");
       watchedBadge.className =
         "rounded-full bg-success px-2.5 py-1 text-[11px] font-bold text-success-content shadow-md";
@@ -684,7 +810,7 @@ const {
       savedOverlay.dataset.overlay = "saved";
       savedOverlay.setAttribute("aria-hidden", "true");
       savedOverlay.className =
-        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 backdrop-blur-[2px]";
+        "cal-card-overlay absolute inset-0 flex items-center justify-center rounded-xl bg-black/55";
       const savedBadge = document.createElement("span");
       savedBadge.className =
         "rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-content shadow-md";
@@ -697,7 +823,7 @@ const {
       saveBtn.setAttribute("aria-label", `Salvar ${item.title} na Minha Lista`);
       saveBtn.title = "Quero ver";
       saveBtn.className =
-        "absolute right-0 top-0 z-10 flex h-12 w-12 cursor-pointer items-start justify-end p-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+        "absolute right-0 top-0 z-10 flex h-12 w-12 cursor-pointer items-start justify-end p-1.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary";
       const saveVisual = document.createElement("span");
       saveVisual.className =
         "cal-save-btn flex h-8 w-8 items-center justify-center rounded-full shadow-sm";
@@ -720,38 +846,51 @@ const {
         { signal },
       );
 
-      flip.appendChild(posterBtn);
-      flip.appendChild(watchedOverlay);
-      flip.appendChild(savedOverlay);
-      flip.appendChild(saveBtn);
+      face.appendChild(posterBtn);
+      face.appendChild(watchedOverlay);
+      face.appendChild(savedOverlay);
+      face.appendChild(saveBtn);
+      return face;
+    }
+
+    function buildCardNode(item: Candidate, slotIndex: number): HTMLElement {
+      const stage = document.createElement("div");
+      stage.className = "cal-card-stage";
+      stage.dataset.slot = String(slotIndex);
+
+      const flip = document.createElement("div");
+      flip.className = "cal-card-flip";
+      flip.appendChild(createPosterFace(item, slotIndex, true));
       stage.appendChild(flip);
       return stage;
     }
 
-    function renderSlot(slotIndex: number, animateIn = false): void {
+    function renderSlot(slotIndex: number, animateEnter = false, restoreFocus = false): void {
       if (!gridEl) return;
       const item = slots[slotIndex];
       const existing = gridEl.children[slotIndex] as HTMLElement | undefined;
+      const hadFocus =
+        restoreFocus || Boolean(existing && existing.contains(document.activeElement));
+
       if (!item) {
         const empty = createSkeletonCard();
         if (existing) existing.replaceWith(empty);
         else gridEl.appendChild(empty);
         return;
       }
+
       const next = buildCardNode(item, slotIndex);
       if (existing) existing.replaceWith(next);
       else gridEl.appendChild(next);
 
-      if (animateIn) {
+      if (animateEnter && !isMotionReduced()) {
         const flip = next.querySelector<HTMLElement>(".cal-card-flip");
-        if (flip) {
-          flip.dataset.flip = "in-start";
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              flip.dataset.flip = "idle";
-            });
-          });
-        }
+        if (flip) flip.dataset.enter = "true";
+      }
+
+      if (hadFocus) {
+        const nextFocus = next.querySelector<HTMLButtonElement>("[data-cal-watch]");
+        nextFocus?.focus({ preventScroll: true });
       }
     }
 
@@ -825,7 +964,7 @@ const {
       }
       for (let i = 0; i < GRID_SIZE; i++) {
         if (slots[i] === null && buffer.length > 0) {
-          slots[i] = buffer.shift() ?? null;
+          slots[i] = pullNextCandidate(true);
           renderSlot(i, animate);
         }
       }
@@ -859,23 +998,15 @@ const {
       void fetchMoreCandidates(true);
     }
 
-    function replaceSlotWithNext(slotIndex: number): void {
-      const nextItem = buffer.shift() ?? null;
-      slots[slotIndex] = nextItem;
-      renderSlot(slotIndex, true);
-      if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
-        void fetchMoreCandidates(true);
-      }
-    }
-
-    function handleCardAction(slotIndex: number, action: "watched" | "saved"): void {
+    async function handleCardAction(slotIndex: number, action: "watched" | "saved"): Promise<void> {
       const item = slots[slotIndex];
       if (!item || !gridEl) return;
 
       const stage = gridEl.children[slotIndex] as HTMLElement | undefined;
       const flip = stage?.querySelector<HTMLElement>(".cal-card-flip");
-      if (flip?.dataset.busy === "true") return;
-      if (flip) flip.dataset.busy = "true";
+      if (!stage || !flip || flip.dataset.busy === "true") return;
+      flip.dataset.busy = "true";
+      const hadFocus = stage.contains(document.activeElement);
 
       const entry: HistoryEntry = { action, item, slotIndex };
       undoStack.push(entry);
@@ -885,7 +1016,7 @@ const {
       setStep2Message("");
 
       const endpoint = action === "watched" ? "/api/watched" : "/api/watchlist";
-      fetch(endpoint, {
+      const mutation = fetch(endpoint, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -893,6 +1024,7 @@ const {
       })
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          hasSavedChanges = true;
         })
         .catch(() => {
           const idx = undoStack.indexOf(entry);
@@ -902,22 +1034,43 @@ const {
           syncTotals();
           setStep2Message("Não foi possível salvar esse título agora.");
         });
+      void trackMutation(mutation);
 
       const reduced = isMotionReduced();
-      if (flip) flip.dataset.flash = action;
+      const beatMs = reduced ? 130 : 200;
+      const turnMs = reduced ? 170 : 450;
 
-      setTimer(
-        () => {
-          if (flip) flip.dataset.flip = "out";
-          setTimer(
-            () => {
-              replaceSlotWithNext(slotIndex);
-            },
-            reduced ? 120 : 190,
-          );
-        },
-        reduced ? 100 : 160,
-      );
+      // Micro-beat tátil + selo de confirmação antes do giro.
+      flip.dataset.flash = action;
+      if (!reduced) flip.dataset.press = "true";
+
+      // Em paralelo com o beat: pega o próximo pôster já decodificado e monta no verso.
+      const nextItem = pullNextCandidate(true);
+      const backDecode = nextItem
+        ? waitDecodeWithCap(nextItem.posterUrl, 240)
+        : Promise.resolve();
+      const beatWait = new Promise<void>((resolve) => setTimer(resolve, beatMs));
+
+      await Promise.all([backDecode, beatWait]);
+      if (signal.aborted || !stage.isConnected) return;
+
+      if (nextItem) {
+        flip.appendChild(createPosterFace(nextItem, slotIndex, false));
+      }
+
+      if (buffer.length < BUFFER_LOW_WATER && hasMore && !isFetching) {
+        void fetchMoreCandidates(true);
+      }
+
+      delete flip.dataset.press;
+      requestAnimationFrame(() => {
+        if (signal.aborted || !flip.isConnected) return;
+        flip.dataset.turn = "true";
+        setTimer(() => {
+          slots[slotIndex] = nextItem;
+          renderSlot(slotIndex, false, hadFocus);
+        }, turnMs);
+      });
     }
 
     function handleUndo(): void {
@@ -930,11 +1083,11 @@ const {
       const displaced = slots[last.slotIndex];
       if (displaced) buffer.unshift(displaced);
       slots[last.slotIndex] = last.item;
-      renderSlot(last.slotIndex, true);
+      renderSlot(last.slotIndex, true, false);
       setStep2Message(`Desfeito: ${last.item.title}.`);
 
       const endpoint = last.action === "watched" ? "/api/watched" : "/api/watchlist";
-      fetch(endpoint, {
+      const undoReq = fetch(endpoint, {
         method: "DELETE",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -942,9 +1095,14 @@ const {
           tmdbId: last.item.tmdbId,
           mediaType: last.item.mediaType,
         }),
-      }).catch(() => {
-        setStep2Message("Não foi possível desfazer no servidor agora.");
-      });
+      })
+        .then((res) => {
+          if (res.ok) hasSavedChanges = true;
+        })
+        .catch(() => {
+          setStep2Message("Não foi possível desfazer no servidor agora.");
+        });
+      void trackMutation(undoReq);
     }
 
     function handleRefreshGrid(): void {
@@ -964,8 +1122,8 @@ const {
         for (let i = 0; i < GRID_SIZE; i++) {
           const delay = reduced ? 0 : Math.min(i * 18, 220);
           setTimer(() => {
-            slots[i] = buffer.shift() ?? null;
-            renderSlot(i, true);
+            slots[i] = pullNextCandidate(true);
+            renderSlot(i, true, false);
           }, delay);
         }
         if (buffer.length < BUFFER_LOW_WATER && hasMore) {
@@ -990,7 +1148,7 @@ const {
       persistFavorites();
 
       try {
-        const res = await fetch("/api/profile/preferences", {
+        const req = fetch("/api/profile/preferences", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
@@ -1000,16 +1158,25 @@ const {
             streamingProviders: initialProviders,
           }),
         });
+        const res = await trackMutation(req);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         initialExcluded = nextExcluded;
+        hasSavedChanges = true;
+        completed = true;
         persistStatus("completed");
         invalidateDiscoveryCache();
+        stripOnboardingParam();
 
         for (const panel of stepPanels) panel.hidden = true;
         if (footer) footer.hidden = true;
+        if (laterBtn) {
+          laterBtn.classList.add("hidden");
+          laterBtn.classList.remove("inline-flex");
+        }
         if (progressFill) progressFill.style.transform = "scaleX(1)";
         if (stepLabel) stepLabel.textContent = "Concluído";
         if (donePanel) donePanel.hidden = false;
+        doneBtn?.focus();
 
         document.dispatchEvent(
           new CustomEvent("cinevee:calibration-updated", {
@@ -1023,8 +1190,8 @@ const {
         );
 
         setTimer(() => {
-          if (dialog?.open) dialog.close();
-        }, 950);
+          void flushAndReload();
+        }, 1800);
       } catch {
         if (saveStatus) {
           saveStatus.textContent = "Não foi possível salvar agora. Tente novamente.";
@@ -1038,6 +1205,9 @@ const {
     function openModal(isAuto = false): void {
       if (!dialog) return;
       openedAutomatically = isAuto;
+      completed = false;
+      reloading = false;
+      hasSavedChanges = false;
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (laterBtn) {
         laterBtn.classList.toggle("hidden", !isAuto);
@@ -1045,6 +1215,7 @@ const {
       }
       favorites = new Set(loadSavedFavorites());
       avoided = new Set(initialExcluded.filter((k) => !favorites.has(k)));
+      filterType = "all";
       watchedCount = 0;
       savedCount = 0;
       undoStack = [];
@@ -1053,6 +1224,7 @@ const {
       if (saveStatus) saveStatus.textContent = "";
       syncFavUI();
       syncAvoidUI();
+      syncFilterButtons();
       syncTotals();
       goToStep(1);
       if (!dialog.open) dialog.showModal();
@@ -1060,18 +1232,24 @@ const {
 
     function dismissAndClose(): void {
       if (!dialog) return;
-      let hasStatus = false;
-      try {
-        hasStatus = Boolean(window.localStorage.getItem(STATUS_KEY));
-      } catch {
-        hasStatus = true;
-      }
-      if (openedAutomatically || !hasStatus) {
-        persistStatus("dismissed");
+      if (!completed) {
+        let hasStatus = false;
+        try {
+          hasStatus = Boolean(window.localStorage.getItem(STATUS_KEY));
+        } catch {
+          hasStatus = true;
+        }
+        if (openedAutomatically || !hasStatus) {
+          persistStatus("dismissed");
+        }
       }
       if (favChanged) {
         persistFavorites();
         invalidateDiscoveryCache();
+      }
+      if (hasSavedChanges || pendingMutations.size > 0) {
+        void flushAndReload();
+        return;
       }
       if (dialog.open) dialog.close();
     }
@@ -1140,18 +1318,16 @@ const {
           if (next !== "all" && next !== "movie" && next !== "tv") return;
           if (next === filterType) return;
           filterType = next;
-          for (const b of filterButtons) {
-            const on = b.dataset.calFilter === filterType;
-            b.setAttribute("aria-pressed", String(on));
-            b.classList.toggle("bg-primary", on);
-            b.classList.toggle("text-primary-content", on);
-            b.classList.toggle("text-base-content/75", !on);
-          }
+          syncFilterButtons();
           resetAndLoadGrid();
         },
         { signal },
       );
     });
+
+    doneBtn?.addEventListener("click", () => {
+      void flushAndReload();
+    }, { signal });
 
     refreshBtn?.addEventListener("click", handleRefreshGrid, { signal });
     retryBtn?.addEventListener("click", resetAndLoadGrid, { signal });
